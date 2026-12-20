@@ -1,0 +1,1156 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Стенд подвійного перекладу (фінальна поліровка) — «Біблія на екрані»</title>
+  <style>
+    :root {
+      --bg-app: #0b0f19;
+      --bg-panel: #111827;
+      --bg-card: #172033;
+      --bg-elevated: #1e293b;
+      --bg-hover: #24324a;
+      --bg-input: #0d1322;
+      --border: rgba(148, 163, 184, 0.14);
+      --border-strong: rgba(148, 163, 184, 0.28);
+      --text: #e2e8f0;
+      --text-strong: #f8fafc;
+      --text-muted: #94a3b8;
+      --text-dim: #64748b;
+      --primary: #3b82f6;
+      --primary-hover: #2563eb;
+      --accent-text: #93c5fd;
+      --shadow-pop: rgba(2, 6, 23, 0.72);
+      --radius-sm: 6px;
+      --radius-md: 10px;
+      --radius-lg: 12px;
+      --font-sans: "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
+    }
+
+    body[data-ui-theme="light-warm"] {
+      --bg-app: #f3ede2;
+      --bg-panel: #fbf9f4;
+      --bg-card: #f1eadc;
+      --bg-elevated: #fffdf9;
+      --bg-hover: #e8decb;
+      --bg-input: #fffdf9;
+      --border: rgba(101, 79, 53, 0.15);
+      --border-strong: rgba(101, 79, 53, 0.28);
+      --text: #2c241b;
+      --text-strong: #17120c;
+      --text-muted: #6e5f4f;
+      --text-dim: #978877;
+      --primary: #2563eb;
+      --primary-hover: #1d4ed8;
+      --accent-text: #1d4ed8;
+      --shadow-pop: rgba(44, 36, 27, 0.22);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      height: 100%;
+      background: var(--bg-app);
+      color: var(--text);
+      font-family: var(--font-sans);
+      font-size: 13px;
+      overflow: hidden;
+    }
+
+    .app-shell { display: flex; flex-direction: column; height: 100vh; }
+    .ui-svg { display: block; flex-shrink: 0; }
+
+    /* SANDBOX RIBBON */
+    .sandbox-ribbon {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 6px 14px;
+      background: rgba(59, 130, 246, 0.1);
+      border-bottom: 1px solid rgba(59, 130, 246, 0.28);
+      flex-shrink: 0;
+    }
+    .sandbox-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
+    .sandbox-badge {
+      font-size: 10.5px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: #60a5fa;
+      background: rgba(59, 130, 246, 0.16);
+      border: 1px solid rgba(59, 130, 246, 0.35);
+      padding: 2px 8px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+    .sandbox-desc { font-size: 12px; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .sandbox-right { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+
+    .segmented {
+      display: inline-flex;
+      background: var(--bg-input);
+      border: 1px solid var(--border-strong);
+      border-radius: 7px;
+      padding: 2px;
+      gap: 2px;
+    }
+    .seg-btn {
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      font-family: inherit;
+      font-size: 11.5px;
+      font-weight: 600;
+      padding: 4px 9px;
+      border-radius: 5px;
+      cursor: pointer;
+      transition: background 0.12s ease, color 0.12s ease;
+      white-space: nowrap;
+    }
+    .seg-btn:hover { color: var(--text-strong); background: var(--bg-hover); }
+    .seg-btn.active { background: var(--primary); color: #fff; }
+
+    /* MOCK TOPBAR */
+    .topbar {
+      height: 46px;
+      padding: 0 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      background: var(--bg-panel);
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+    .search-boxes { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; max-width: 560px; }
+    .omnibox {
+      flex: 1;
+      min-width: 120px;
+      height: 32px;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      padding: 0 9px;
+      border-radius: 8px;
+      background: var(--bg-input);
+      border: 1px solid var(--border-strong);
+      color: var(--text-dim);
+      font-size: 12.5px;
+    }
+    .omnibox-text { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .omnibox kbd {
+      font-family: inherit;
+      font-size: 10.5px;
+      font-weight: 600;
+      padding: 1px 5px;
+      border-radius: 4px;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+    }
+
+    .topbar-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      height: 32px;
+      padding: 0 12px;
+      border-radius: 8px;
+      border: 1px solid transparent;
+      font-family: inherit;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .btn-secondary { background: var(--bg-card); border-color: var(--border-strong); color: var(--text); }
+    .btn-secondary:hover { background: var(--bg-hover); }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-primary:hover { background: var(--primary-hover); }
+    .btn-icon-sq { width: 32px; padding: 0; }
+    .status-dot { width: 7px; height: 7px; border-radius: 50%; background: #10b981; box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.25); }
+
+    /* TRANSLATION PICKER (Winning Variation B + vertical swap) */
+    .translation-slot { position: relative; display: inline-flex; align-items: center; }
+    .picker-wrap { position: relative; }
+    .btn-module-picker {
+      height: 32px;
+      width: 225px;
+      flex-shrink: 0;
+      padding: 0 10px 0 12px;
+      gap: 8px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: space-between;
+      border-radius: 8px;
+      border: 1px solid var(--border-strong);
+      background: var(--bg-input);
+      color: var(--text);
+      font-family: inherit;
+      font-size: 12.5px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+    .btn-module-picker:hover { background: var(--bg-hover); }
+    .btn-module-picker.has-dual { border-color: rgba(59, 130, 246, 0.55); background: rgba(59, 130, 246, 0.12); }
+    .picker-label-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+    .dual-pill-sep { color: var(--accent-text); font-weight: 700; margin: 0 2px; }
+    .dual-pill-sec { color: var(--accent-text); font-weight: 600; }
+
+    .dropdown-menu {
+      position: absolute;
+      top: calc(100% + 6px);
+      right: 0;
+      width: 320px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-md);
+      box-shadow: 0 14px 36px var(--shadow-pop);
+      padding: 6px;
+      z-index: 200;
+    }
+    .dropdown-menu.hidden { display: none; }
+
+    .dd-summary-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 5px 6px 7px;
+      margin-bottom: 4px;
+      border-bottom: 1px solid var(--border);
+    }
+    .dd-mini-btn {
+      border: 1px solid var(--border-strong);
+      background: var(--bg-card);
+      color: var(--accent-text);
+      font-family: inherit;
+      font-size: 11px;
+      font-weight: 600;
+      padding: 4px 8px;
+      border-radius: 5px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      flex-shrink: 0;
+    }
+    .dd-mini-btn:hover { background: var(--bg-hover); border-color: var(--primary); }
+
+    .dd-switch-row {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--text-strong);
+      cursor: pointer;
+      user-select: none;
+    }
+    .switch-toggle {
+      position: relative;
+      display: inline-block;
+      width: 34px;
+      height: 19px;
+      flex-shrink: 0;
+    }
+    .switch-toggle input { opacity: 0; width: 0; height: 0; position: absolute; }
+    .switch-slider {
+      position: absolute;
+      inset: 0;
+      background: var(--bg-input);
+      border: 1px solid var(--border-strong);
+      border-radius: 999px;
+      transition: background 0.16s ease, border-color 0.16s ease;
+    }
+    .switch-slider::before {
+      content: "";
+      position: absolute;
+      width: 13px;
+      height: 13px;
+      left: 2px;
+      top: 2px;
+      border-radius: 50%;
+      background: var(--text-muted);
+      transition: transform 0.16s ease, background 0.16s ease;
+    }
+    .switch-toggle input:checked + .switch-slider {
+      background: var(--primary);
+      border-color: var(--primary);
+    }
+    .switch-toggle input:checked + .switch-slider::before {
+      transform: translateX(15px);
+      background: #fff;
+    }
+
+    .dd-opt {
+      width: 100%;
+      border: none;
+      background: transparent;
+      color: var(--text);
+      font-family: inherit;
+      font-size: 12.5px;
+      padding: 7px 8px;
+      border-radius: 6px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      text-align: left;
+    }
+    .dd-opt:hover { background: var(--bg-hover); }
+    .dd-opt.active { background: rgba(59, 130, 246, 0.14); color: var(--accent-text); font-weight: 600; }
+    .dd-opt span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+    .dd-check-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 8px;
+      border-radius: 6px;
+      cursor: pointer;
+      user-select: none;
+    }
+    .dd-check-row:hover { background: var(--bg-hover); }
+    .dd-check-row.is-checked { background: rgba(59, 130, 246, 0.14); }
+    .dd-check-row.is-max-disabled { opacity: 0.45; cursor: not-allowed; }
+    .dd-check-row.is-max-disabled:hover { background: transparent; }
+
+    .dd-checkbox { width: 15px; height: 15px; accent-color: var(--primary); cursor: pointer; flex-shrink: 0; }
+    .dd-checkbox:disabled { cursor: not-allowed; }
+    .dd-check-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; }
+    .dd-check-row.is-checked .dd-check-label { color: var(--accent-text); font-weight: 600; }
+
+    .badge-pos-top, .badge-pos-bottom {
+      font-size: 10.5px;
+      font-weight: 700;
+      padding: 1px 7px;
+      border-radius: 999px;
+      flex-shrink: 0;
+    }
+    .badge-pos-top { background: rgba(59, 130, 246, 0.22); color: #60a5fa; border: 1px solid rgba(59, 130, 246, 0.4); }
+    .badge-pos-bottom { background: rgba(16, 185, 129, 0.2); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.38); }
+    body[data-ui-theme="light-warm"] .badge-pos-top { color: #1d4ed8; }
+    body[data-ui-theme="light-warm"] .badge-pos-bottom { color: #047857; }
+
+    /* MAIN WORKSPACE */
+    .workspace {
+      flex: 1;
+      min-height: 0;
+      display: grid;
+      grid-template-columns: 360px 1fr;
+      gap: 12px;
+      padding: 12px;
+    }
+    .panel {
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      overflow: hidden;
+    }
+    .panel-head {
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+    .panel-title { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); }
+
+    .presets-box {
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      flex-shrink: 0;
+    }
+    .presets-grid { display: flex; flex-wrap: wrap; gap: 6px; }
+    .preset-btn {
+      border: 1px solid var(--border-strong);
+      background: var(--bg-card);
+      color: var(--text);
+      font-family: inherit;
+      font-size: 11.5px;
+      font-weight: 600;
+      padding: 5px 9px;
+      border-radius: 7px;
+      cursor: pointer;
+    }
+    .preset-btn:hover { background: var(--bg-hover); }
+    .preset-btn.active { border-color: var(--primary); background: rgba(59, 130, 246, 0.16); color: var(--accent-text); }
+
+    .verses-list { flex: 1; overflow-y: auto; padding: 6px; display: flex; flex-direction: column; gap: 3px; }
+    .verse-row {
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+      padding: 7px 9px;
+      border-radius: 7px;
+      border: 1px solid transparent;
+      cursor: pointer;
+      user-select: none;
+      line-height: 1.42;
+      font-size: 13px;
+    }
+    .verse-row:hover { background: var(--bg-hover); }
+    .verse-row.selected { background: rgba(59, 130, 246, 0.16); border-color: rgba(59, 130, 246, 0.5); }
+    .verse-num { font-size: 11.5px; font-weight: 700; color: var(--text-dim); min-width: 22px; padding-top: 2px; }
+    .verse-row.selected .verse-num { color: var(--accent-text); }
+
+    /* RIGHT: STAGE + STYLING */
+    .right-col { display: flex; flex-direction: column; gap: 10px; min-height: 0; overflow-y: auto; }
+    .monitor-card {
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 10px 12px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .monitor-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .monitor-title-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+    .badge-preview {
+      font-size: 10.5px;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      padding: 2px 7px;
+      border-radius: 5px;
+      background: rgba(59, 130, 246, 0.18);
+      color: #60a5fa;
+    }
+    .monitor-ref { font-weight: 700; font-size: 13px; color: var(--text-strong); }
+
+    .stage-frame {
+      width: 100%;
+      max-width: 800px;
+      margin: 0 auto;
+      aspect-ratio: 16 / 9;
+      border-radius: 10px;
+      overflow: hidden;
+      border: 1px solid var(--border-strong);
+      position: relative;
+      background-color: #070b14;
+      background-image: radial-gradient(ellipse at 50% 35%, #162238 0%, #070b14 75%);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+    }
+    .stage-frame.bg-pure-white { background-color: #ffffff; background-image: none; }
+
+    .slide-content {
+      width: 100%;
+      height: 100%;
+      padding: 5% 7%;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      font-family: "Segoe UI", system-ui, sans-serif;
+    }
+    .slide-verse-wrap {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      text-align: center;
+      overflow: hidden;
+    }
+    .slide-blocks { width: 100%; display: flex; flex-direction: column; align-items: center; }
+    .slide-block-primary {
+      width: 100%;
+      color: #f8fafc;
+      font-weight: 600;
+      line-height: 1.3;
+      text-shadow: 0 2px 12px rgba(0, 0, 0, 0.65);
+    }
+    .slide-block-secondary {
+      width: 100%;
+      color: rgba(248, 250, 252, 0.85);
+      font-weight: 500;
+      line-height: 1.3;
+      text-shadow: 0 2px 12px rgba(0, 0, 0, 0.65);
+    }
+    .slide-block-secondary.style-warm { color: #fde68a; }
+
+    .slide-inline-ref {
+      width: 100%;
+      font-weight: 600;
+      color: #93c5fd;
+      opacity: 0.9;
+      margin-top: 0.25em;
+      text-align: right;
+      text-shadow: 0 1px 8px rgba(0, 0, 0, 0.7);
+    }
+    .slide-inline-ref.hidden { display: none; }
+    .slide-inline-ref .inline-tr { font-weight: 500; opacity: 0.82; }
+
+    .slide-divider {
+      width: 100%;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      height: 18px;
+    }
+    .slide-divider::after {
+      content: "";
+      width: 24%;
+      height: 2px;
+      border-radius: 2px;
+      background: rgba(147, 197, 253, 0.48);
+    }
+
+    .slide-reference-bar {
+      flex-shrink: 0;
+      padding-top: 8px;
+      display: flex;
+      justify-content: flex-end;
+      align-items: baseline;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .slide-reference-bar.hidden { display: none; }
+    .slide-reference {
+      color: #93c5fd;
+      font-weight: 600;
+      text-shadow: 0 1px 8px rgba(0, 0, 0, 0.7);
+    }
+    .slide-ref-tr { font-size: 0.84em; font-weight: 500; opacity: 0.78; }
+    .slide-ref-dot { opacity: 0.55; margin: 0 4px; }
+
+    .stage-frame.bg-pure-white .slide-block-primary { color: #0f172a; text-shadow: none; }
+    .stage-frame.bg-pure-white .slide-block-secondary { color: rgba(15, 23, 42, 0.76); text-shadow: none; }
+    .stage-frame.bg-pure-white .slide-block-secondary.style-warm { color: #92400e; text-shadow: none; }
+    .stage-frame.bg-pure-white .slide-divider::after { background: rgba(37, 99, 235, 0.45); }
+    .stage-frame.bg-pure-white .slide-reference,
+    .stage-frame.bg-pure-white .slide-inline-ref { color: #1d4ed8; text-shadow: none; }
+
+    .controls-panel {
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 10px 14px;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+      gap: 10px 16px;
+    }
+    .ctrl-item { display: flex; flex-direction: column; gap: 5px; }
+    .ctrl-label { font-size: 11.5px; font-weight: 700; color: var(--text-muted); }
+  </style>
+</head>
+<body data-ui-theme="dark-midnight">
+  <div class="app-shell">
+    <!-- SANDBOX RIBBON -->
+    <div class="sandbox-ribbon">
+      <div class="sandbox-left">
+        <span class="sandbox-badge">Стенд • Шапка списку</span>
+        <div class="segmented" id="headerStyleSwitch">
+          <button type="button" class="seg-btn active" data-hstyle="toggle">1: Тумблер «Паралельно»</button>
+          <button type="button" class="seg-btn" data-hstyle="parallel">2: [Один | Паралельно]</button>
+          <button type="button" class="seg-btn" data-hstyle="dual">3: [Один | Два разом]</button>
+        </div>
+      </div>
+      <div class="sandbox-right">
+        <div class="segmented" id="uiThemeSwitch">
+          <button type="button" class="seg-btn active" data-theme="dark-midnight">Ніч</button>
+          <button type="button" class="seg-btn" data-theme="light-warm">Папір</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- MOCK APP TOPBAR -->
+    <header class="topbar">
+      <div class="search-boxes">
+        <div class="omnibox">
+          <svg class="ui-svg" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          <span class="omnibox-text">Місце Писання</span>
+          <kbd>F</kbd>
+        </div>
+        <div class="omnibox">
+          <svg class="ui-svg" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          <span class="omnibox-text">Пошук за словами</span>
+          <kbd>S</kbd>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <div id="translationSlot" class="translation-slot"></div>
+
+        <button class="btn btn-secondary btn-icon-sq" type="button" title="Налаштування">
+          <svg viewBox="0 0 16 16" width="17" height="17" fill="currentColor"><path d="M9.405 1.05c-.413-1.4-2.397-1.4-2.81 0l-.1.34a1.464 1.464 0 0 1-2.105.872l-.31-.17c-1.283-.698-2.686.705-1.987 1.987l.169.311c.446.82.023 1.841-.872 2.105l-.34.1c-1.4.413-1.4 2.397 0 2.81l.34.1a1.464 1.464 0 0 1 .872 2.105l-.17.31c-.698 1.283.705 2.686 1.987 1.987l.311-.169a1.464 1.464 0 0 1 2.105.872l.1.34c.413 1.4 2.397 1.4 2.81 0l.1-.34a1.464 1.464 0 0 1 2.105-.872l.31.17c1.283.698 2.686-.705 1.987-1.987l-.169-.311a1.464 1.464 0 0 1 .872-2.105l.34-.1c1.4-.413 1.4-2.397 0-2.81l-.34-.1a1.464 1.464 0 0 1-.872-2.105l.17-.31c.698-1.283-.705-2.686-1.987-1.987l-.311.169a1.464 1.464 0 0 1-2.105-.872zM8 10.93a2.929 2.929 0 1 1 0-5.86 2.929 2.929 0 0 1 0 5.858z"/></svg>
+        </button>
+
+        <button class="btn btn-primary" type="button">
+          <span class="status-dot"></span>
+          <span>Проєктор</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- MAIN WORKSPACE -->
+    <main class="workspace">
+      <section class="panel">
+        <div class="panel-head">
+          <span class="panel-title" id="leftBookTitle">Івана 3</span>
+          <span id="leftModLabel" style="font-size:11.5px;color:var(--accent-text);font-weight:600;">Огієнко</span>
+        </div>
+
+        <div class="presets-box">
+          <div class="ctrl-label">Швидкі приклади</div>
+          <div class="presets-grid" id="presetsGrid">
+            <button type="button" class="preset-btn active" data-preset="john316">Івана 3:16</button>
+            <button type="button" class="preset-btn" data-preset="est89">Естер 8:9 (довгий)</button>
+            <button type="button" class="preset-btn" data-preset="psa23">Пс. 23:1 ↔ Пс. 22:1</button>
+            <button type="button" class="preset-btn" data-preset="psa51">Пс. 51:3 ↔ Ps. 51:1</button>
+          </div>
+        </div>
+
+        <div id="versesList" class="verses-list"></div>
+      </section>
+
+      <section class="right-col">
+        <div class="monitor-card">
+          <div class="monitor-head">
+            <div class="monitor-title-row">
+              <span class="badge-preview">ЕКРАН / ПРЕВ’Ю</span>
+              <span id="monitorRefLabel" class="monitor-ref">Івана 3:16</span>
+            </div>
+            <span id="scaleDebugInfo" style="font-size:11.5px;color:var(--text-muted);"></span>
+          </div>
+
+          <div id="stageFrame" class="stage-frame">
+            <div class="slide-content">
+              <div id="slideVerseWrap" class="slide-verse-wrap">
+                <div id="slideBlocks" class="slide-blocks">
+                  <div id="primaryTextEl" class="slide-block-primary"></div>
+                  <div id="primaryInlineRef" class="slide-inline-ref hidden"></div>
+                  <div id="slideDivider" class="slide-divider"></div>
+                  <div id="secondaryTextEl" class="slide-block-secondary"></div>
+                  <div id="secondaryInlineRef" class="slide-inline-ref hidden"></div>
+                </div>
+              </div>
+              <div id="slideReferenceBar" class="slide-reference-bar">
+                <span id="slideReference" class="slide-reference"></span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="controls-panel">
+          <div class="ctrl-item">
+            <span class="ctrl-label">Місце Писання (2 переклади)</span>
+            <div class="segmented" data-ctrl="refMode">
+              <button type="button" class="seg-btn" data-val="under-each">1: Під кожним</button>
+              <button type="button" class="seg-btn" data-val="bottom-combined">2: Внизу разом</button>
+              <button type="button" class="seg-btn active" data-val="smart">3: Одне + (переклад)</button>
+            </div>
+          </div>
+
+          <div class="ctrl-item">
+            <span class="ctrl-label">Масштаб 2-го тексту</span>
+            <div class="segmented" data-ctrl="secScale">
+              <button type="button" class="seg-btn" data-val="0.75">75%</button>
+              <button type="button" class="seg-btn" data-val="0.85">85%</button>
+              <button type="button" class="seg-btn" data-val="0.95">95%</button>
+              <button type="button" class="seg-btn active" data-val="1">100%</button>
+            </div>
+          </div>
+
+          <div class="ctrl-item">
+            <span class="ctrl-label">Стиль 2-го тексту</span>
+            <div class="segmented" data-ctrl="secStyle">
+              <button type="button" class="seg-btn active" data-val="dim">Приглушений</button>
+              <button type="button" class="seg-btn" data-val="warm">Теплий</button>
+            </div>
+          </div>
+
+          <div class="ctrl-item">
+            <span class="ctrl-label">Фон слайду</span>
+            <div class="segmented" data-ctrl="slideBg">
+              <button type="button" class="seg-btn active" data-val="midnight">Нічне небо</button>
+              <button type="button" class="seg-btn" data-val="pure-white">Чистий білий</button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="data/ubio-full.js"></script>
+  <script src="data/synod-full.js"></script>
+  <script src="data/bsb-full.js"></script>
+  <script>
+    (function () {
+      'use strict';
+
+      var rawBuiltins = (window.BibleApp && window.BibleApp.BUILTIN_MODULES) || [];
+      function cloneMock(baseId, newId, name, shortName) {
+        var b = rawBuiltins.find(function (m) { return m.id === baseId; }) || rawBuiltins[0];
+        return Object.assign({}, b, { id: newId, name: name, shortName: shortName });
+      }
+      var modules = rawBuiltins.concat([
+        cloneMock('ubio-full', 'utt-mock', 'Сучасний переклад (УТТ)', 'УТТ'),
+        cloneMock('ubio-full', 'turk-mock', 'Переклад Р. Турконяка', 'Турконяк'),
+        cloneMock('synod-full', 'nrt-mock', 'Новий російський переклад (НРП)', 'НРП')
+      ]);
+
+      function getMod(id) { return modules.find(function (m) { return m.id === id; }) || modules[0]; }
+      function getBook(mod, bookId) {
+        if (!mod || !mod.books) return null;
+        return mod.books.find(function (b) { return b.id === bookId; }) || null;
+      }
+
+      var state = {
+        headerStyle: 'toggle', // 'toggle' | 'parallel' | 'dual'
+        primaryId: 'ubio-full',
+        secondaryId: 'synod-full',
+        lastSecondaryId: 'synod-full',
+        dualEnabled: true,
+        bMode: 2,
+        bookId: 'JHN',
+        chapter: 3,
+        verse: 16,
+        refMode: 'smart', // 'under-each' | 'bottom-combined' | 'smart' (Option 3 default)
+        secScale: 1,      // Equal size by default!
+        secStyle: 'dim',
+        slideBg: 'midnight'
+      };
+
+      var menuOpen = false;
+
+      var el = {
+        translationSlot: document.getElementById('translationSlot'),
+        leftBookTitle: document.getElementById('leftBookTitle'),
+        leftModLabel: document.getElementById('leftModLabel'),
+        versesList: document.getElementById('versesList'),
+        monitorRefLabel: document.getElementById('monitorRefLabel'),
+        scaleDebugInfo: document.getElementById('scaleDebugInfo'),
+        stageFrame: document.getElementById('stageFrame'),
+        slideVerseWrap: document.getElementById('slideVerseWrap'),
+        slideBlocks: document.getElementById('slideBlocks'),
+        primaryTextEl: document.getElementById('primaryTextEl'),
+        primaryInlineRef: document.getElementById('primaryInlineRef'),
+        slideDivider: document.getElementById('slideDivider'),
+        secondaryTextEl: document.getElementById('secondaryTextEl'),
+        secondaryInlineRef: document.getElementById('secondaryInlineRef'),
+        slideReferenceBar: document.getElementById('slideReferenceBar'),
+        slideReference: document.getElementById('slideReference')
+      };
+
+      function isDualActive() {
+        return !!(state.dualEnabled && state.secondaryId && state.secondaryId !== state.primaryId);
+      }
+
+      function escapeHtml(s) {
+        return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      }
+      function getChevronSvg() {
+        return '<svg class="ui-svg" viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6l4 4 4-4"/></svg>';
+      }
+      function getCheckSvg() {
+        return '<svg class="ui-svg" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 8.5l3 3 6-6.5"/></svg>';
+      }
+      // Vertical swap icon ⇅
+      function getVerticalSwapSvg() {
+        return '<svg class="ui-svg" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 13V3M3 5.5L5.5 3 8 5.5M10.5 3v10M8 10.5L10.5 13 13 10.5"/></svg>';
+      }
+
+      function isSynodalPsalms(mod) {
+        var psa = getBook(mod, 'PSA');
+        if (!psa || !psa.chapters) return false;
+        var ch22 = psa.chapters['22'];
+        var ch23 = psa.chapters['23'];
+        if (!ch22 || !ch23) return false;
+        return Object.keys(ch22).length <= 7 && Object.keys(ch23).length >= 8;
+      }
+
+      function mapPsalmChapter(pMod, sMod, ch) {
+        var fromSyn = isSynodalPsalms(pMod);
+        var toSyn = isSynodalPsalms(sMod);
+        if (fromSyn === toSyn) return ch;
+        if (!fromSyn && toSyn) {
+          if (ch >= 11 && ch <= 113) return ch - 1;
+          if (ch === 114 || ch === 115) return 113;
+          if (ch === 116) return 114;
+          if (ch >= 117 && ch <= 146) return ch - 1;
+          return ch;
+        }
+        if (ch >= 10 && ch <= 112) return ch + 1;
+        if (ch === 113) return 114;
+        if (ch === 114 || ch === 115) return 116;
+        if (ch >= 116 && ch <= 145) return ch + 1;
+        return ch;
+      }
+
+      function resolveSecondaryVerse(pMod, sMod, bookId, chapter, verse) {
+        var pBook = getBook(pMod, bookId);
+        var sBook = getBook(sMod, bookId);
+        if (!pBook || !sBook || !pBook.chapters || !sBook.chapters) return null;
+        var sCh = bookId === 'PSA' ? mapPsalmChapter(pMod, sMod, chapter) : chapter;
+        var pChObj = pBook.chapters[String(chapter)];
+        var sChObj = sBook.chapters[String(sCh)];
+        if (!pChObj || !sChObj) return null;
+        var sVerse = verse;
+        if (bookId === 'PSA') {
+          var diff = Object.keys(sChObj).length - Object.keys(pChObj).length;
+          if (diff !== 0 && Math.abs(diff) <= 2) {
+            sVerse = verse + diff;
+            if (sVerse < 1) return null;
+          }
+        }
+        if (!sChObj[String(sVerse)]) return null;
+        return {
+          text: sChObj[String(sVerse)],
+          reference: sBook.name + ' ' + sCh + ':' + sVerse,
+          chapter: sCh,
+          verse: sVerse
+        };
+      }
+
+      function toggleCheckboxTranslation(id) {
+        var dual = isDualActive();
+        if (id === state.primaryId) {
+          if (!dual) return;
+          state.primaryId = state.secondaryId;
+          state.dualEnabled = false;
+          return;
+        }
+        if (dual && id === state.secondaryId) {
+          state.dualEnabled = false;
+          return;
+        }
+        if (!dual) {
+          state.secondaryId = id;
+          state.lastSecondaryId = id;
+          state.dualEnabled = true;
+        }
+      }
+
+      function swapPair() {
+        if (!isDualActive()) return;
+        var t = state.primaryId;
+        state.primaryId = state.secondaryId;
+        state.secondaryId = t;
+        state.lastSecondaryId = state.secondaryId;
+      }
+
+      function renderTopbarTranslations() {
+        var pMod = getMod(state.primaryId);
+        var sMod = isDualActive() ? getMod(state.secondaryId) : null;
+
+        var btnInner = sMod
+          ? '<span class="picker-label-text">' + escapeHtml(pMod.shortName) + '<span class="dual-pill-sep">+</span><span class="dual-pill-sec">' + escapeHtml(sMod.shortName) + '</span></span>'
+          : '<span class="picker-label-text">' + escapeHtml(pMod.name) + '</span>';
+
+        var html = '<div class="picker-wrap">';
+        html += '<button type="button" id="btnMainPicker" class="btn-module-picker' + (sMod ? ' has-dual' : '') + '">' + btnInner + getChevronSvg() + '</button>';
+        html += '<div class="dropdown-menu' + (menuOpen ? '' : ' hidden') + '">';
+
+        var headerLeftHtml = '';
+        if (state.headerStyle === 'toggle') {
+          headerLeftHtml = '<label class="dd-switch-row">' +
+            '<span class="switch-toggle"><input type="checkbox" data-dual-switch' + (state.bMode === 2 ? ' checked' : '') + '><span class="switch-slider"></span></span>' +
+            '<span>Паралельно</span></label>';
+        } else {
+          var secondLbl = state.headerStyle === 'parallel' ? 'Паралельно' : 'Два разом';
+          headerLeftHtml = '<div class="segmented">' +
+            '<button type="button" class="seg-btn' + (state.bMode === 1 ? ' active' : '') + '" data-b-mode="1">Один</button>' +
+            '<button type="button" class="seg-btn' + (state.bMode === 2 ? ' active' : '') + '" data-b-mode="2">' + secondLbl + '</button>' +
+            '</div>';
+        }
+
+        html += '<div class="dd-summary-bar">' +
+          headerLeftHtml +
+          (state.bMode === 2 && sMod ? '<button type="button" class="dd-mini-btn" data-action="swap" title="Поміняти місцями (верх / низ)">' + getVerticalSwapSvg() + '<span>Місцями</span></button>' : '') +
+          '</div>';
+
+        if (state.bMode === 1) {
+          modules.forEach(function (m) {
+            var act = m.id === state.primaryId;
+            html += '<button type="button" class="dd-opt' + (act ? ' active' : '') + '" data-pick-single="' + m.id + '"><span>' + escapeHtml(m.name) + '</span>' + (act ? getCheckSvg() : '') + '</button>';
+          });
+        } else {
+          modules.forEach(function (m) {
+            var isP = m.id === state.primaryId;
+            var isS = !!(sMod && m.id === sMod.id);
+            var isChecked = isP || isS;
+            var isLastLocked = isP && !sMod;
+            var isMaxDisabled = !isChecked && !!sMod;
+            var disabled = isLastLocked || isMaxDisabled;
+            var posBadge = '';
+            if (sMod) {
+              if (isP) posBadge = '<span class="badge-pos-top">Зверху</span>';
+              else if (isS) posBadge = '<span class="badge-pos-bottom">Знизу</span>';
+            }
+            html += '<label class="dd-check-row' + (isChecked ? ' is-checked' : '') + (isMaxDisabled ? ' is-max-disabled' : '') + '"' +
+              (isMaxDisabled ? ' title="Максимум 2 переклади"' : '') + '>' +
+              '<input type="checkbox" class="dd-checkbox" data-check-id="' + m.id + '"' + (isChecked ? ' checked' : '') + (disabled ? ' disabled' : '') + '>' +
+              '<span class="dd-check-label">' + escapeHtml(m.name) + '</span>' +
+              posBadge +
+              '</label>';
+          });
+        }
+
+        html += '</div></div>';
+        el.translationSlot.innerHTML = html;
+
+        var mainBtn = document.getElementById('btnMainPicker');
+        if (mainBtn) {
+          mainBtn.addEventListener('click', function (e) {
+            e.stopPropagation();
+            menuOpen = !menuOpen;
+            renderTopbarTranslations();
+          });
+        }
+
+        el.translationSlot.querySelectorAll('.dd-check-row').forEach(function (lbl) {
+          lbl.addEventListener('click', function (e) { e.stopPropagation(); });
+        });
+        el.translationSlot.querySelectorAll('[data-check-id]').forEach(function (cb) {
+          cb.addEventListener('change', function (e) {
+            e.stopPropagation();
+            toggleCheckboxTranslation(cb.getAttribute('data-check-id'));
+            renderAll();
+          });
+        });
+        function setDualMode(mode) {
+          state.bMode = mode;
+          if (mode === 1) {
+            state.dualEnabled = false;
+          } else {
+            if (!state.lastSecondaryId || state.lastSecondaryId === state.primaryId) {
+              var alt = modules.find(function (m) { return m.id !== state.primaryId; });
+              if (alt) state.lastSecondaryId = alt.id;
+            }
+            state.secondaryId = state.lastSecondaryId;
+            state.dualEnabled = true;
+          }
+          renderAll();
+        }
+
+        el.translationSlot.querySelectorAll('.dd-switch-row').forEach(function (lbl) {
+          lbl.addEventListener('click', function (e) { e.stopPropagation(); });
+        });
+        el.translationSlot.querySelectorAll('[data-dual-switch]').forEach(function (cb) {
+          cb.addEventListener('change', function (e) {
+            e.stopPropagation();
+            setDualMode(cb.checked ? 2 : 1);
+          });
+        });
+        el.translationSlot.querySelectorAll('[data-b-mode]').forEach(function (b) {
+          b.addEventListener('click', function (e) {
+            e.stopPropagation();
+            setDualMode(parseInt(b.getAttribute('data-b-mode'), 10));
+          });
+        });
+        el.translationSlot.querySelectorAll('[data-pick-single]').forEach(function (b) {
+          b.addEventListener('click', function (e) {
+            e.stopPropagation();
+            state.primaryId = b.getAttribute('data-pick-single');
+            state.dualEnabled = false;
+            menuOpen = false;
+            renderAll();
+          });
+        });
+        el.translationSlot.querySelectorAll('[data-action="swap"]').forEach(function (b) {
+          b.addEventListener('click', function (e) {
+            e.stopPropagation();
+            swapPair();
+            renderAll();
+          });
+        });
+      }
+
+      function renderLeftVerses() {
+        var pMod = getMod(state.primaryId);
+        var book = getBook(pMod, state.bookId);
+        var chObj = book && book.chapters ? book.chapters[String(state.chapter)] : null;
+        el.leftBookTitle.textContent = (book ? book.name : state.bookId) + ' ' + state.chapter;
+        el.leftModLabel.textContent = pMod.shortName;
+        if (!chObj) { el.versesList.innerHTML = ''; return; }
+        var nums = Object.keys(chObj).map(Number).sort(function (a, b) { return a - b; });
+        el.versesList.innerHTML = nums.map(function (v) {
+          return '<div class="verse-row' + (v === state.verse ? ' selected' : '') + '" data-v="' + v + '">' +
+            '<span class="verse-num">' + v + '</span><span>' + escapeHtml(chObj[String(v)]) + '</span></div>';
+        }).join('');
+        el.versesList.querySelectorAll('.verse-row').forEach(function (row) {
+          row.addEventListener('click', function () {
+            state.verse = parseInt(row.getAttribute('data-v'), 10);
+            renderAll();
+          });
+        });
+        var sel = el.versesList.querySelector('.verse-row.selected');
+        if (sel) sel.scrollIntoView({ block: 'nearest' });
+      }
+
+      function fitJointText(hasSecondary) {
+        var wrap = el.slideVerseWrap;
+        var pEl = el.primaryTextEl;
+        var sEl = el.secondaryTextEl;
+        var maxH = wrap.clientHeight;
+        var maxW = wrap.clientWidth;
+        if (maxH <= 0 || maxW <= 0) return;
+        var ratio = Number(state.secScale) || 1;
+        var low = 11;
+        var high = hasSecondary ? 44 : 58;
+        var best = low;
+
+        function applyCandidate(mid) {
+          var sPx = Math.max(10, Math.round(mid * ratio));
+          pEl.style.fontSize = mid + 'px';
+          el.primaryInlineRef.style.fontSize = Math.max(9, Math.round(mid * 0.56)) + 'px';
+          if (hasSecondary) {
+            sEl.style.fontSize = sPx + 'px';
+            el.secondaryInlineRef.style.fontSize = Math.max(9, Math.round(sPx * 0.56)) + 'px';
+          }
+        }
+
+        while (low <= high) {
+          var mid = Math.floor((low + high) / 2);
+          applyCandidate(mid);
+          if (el.slideBlocks.scrollHeight <= maxH && el.slideBlocks.scrollWidth <= maxW + 1) {
+            best = mid;
+            low = mid + 1;
+          } else {
+            high = mid - 1;
+          }
+        }
+        applyCandidate(best);
+
+        // Proportional reference size tied to verse font size
+        var refPx = Math.max(11, Math.min(22, Math.round(best * 0.6)));
+        el.slideReference.style.fontSize = refPx + 'px';
+        el.scaleDebugInfo.textContent = 'Текст: ' + best + 'px • Підпис: ' +
+          (el.slideReferenceBar.classList.contains('hidden') ? Math.max(9, Math.round(best * 0.56)) : refPx) + 'px';
+      }
+
+      function renderSlide() {
+        var pMod = getMod(state.primaryId);
+        var pBook = getBook(pMod, state.bookId);
+        var pChObj = pBook && pBook.chapters ? pBook.chapters[String(state.chapter)] : null;
+        if (!pBook || !pChObj) return;
+        var pRef = pBook.name + ' ' + state.chapter + ':' + state.verse;
+        el.primaryTextEl.textContent = pChObj[String(state.verse)] || '';
+
+        var sMod = isDualActive() ? getMod(state.secondaryId) : null;
+        var resolved = sMod ? resolveSecondaryVerse(pMod, sMod, state.bookId, state.chapter, state.verse) : null;
+        var hasSec = !!(resolved && resolved.text);
+
+        el.slideDivider.style.display = hasSec ? 'flex' : 'none';
+        el.secondaryTextEl.style.display = hasSec ? 'block' : 'none';
+        el.secondaryTextEl.textContent = hasSec ? resolved.text : '';
+        el.stageFrame.className = 'stage-frame' + (state.slideBg !== 'midnight' ? ' bg-' + state.slideBg : '');
+        el.secondaryTextEl.className = 'slide-block-secondary' + (state.secStyle !== 'dim' ? ' style-' + state.secStyle : '');
+
+        if (!hasSec) {
+          el.primaryInlineRef.classList.add('hidden');
+          el.secondaryInlineRef.classList.add('hidden');
+          el.slideReferenceBar.classList.remove('hidden');
+          el.monitorRefLabel.textContent = pRef;
+          el.slideReference.innerHTML = escapeHtml(pRef) + ' <span class="slide-ref-tr">(' + escapeHtml(pMod.shortName) + ')</span>';
+        } else {
+          el.monitorRefLabel.textContent = pRef + ' • ' + resolved.reference;
+          var hasNumberDiff = (resolved.chapter !== state.chapter || resolved.verse !== state.verse);
+
+          if (state.refMode === 'under-each') {
+            el.primaryInlineRef.innerHTML = escapeHtml(pRef) + ' <span class="inline-tr">(' + escapeHtml(pMod.shortName) + ')</span>';
+            el.secondaryInlineRef.innerHTML = escapeHtml(resolved.reference) + ' <span class="inline-tr">(' + escapeHtml(sMod.shortName) + ')</span>';
+            el.primaryInlineRef.classList.remove('hidden');
+            el.secondaryInlineRef.classList.remove('hidden');
+            el.slideReferenceBar.classList.add('hidden');
+          } else if (state.refMode === 'bottom-combined') {
+            el.primaryInlineRef.classList.add('hidden');
+            el.secondaryInlineRef.classList.add('hidden');
+            el.slideReferenceBar.classList.remove('hidden');
+            el.slideReference.innerHTML = escapeHtml(pRef) + ' <span class="slide-ref-tr">(' + escapeHtml(pMod.shortName) + ')</span>' +
+              '<span class="slide-ref-dot">•</span>' +
+              escapeHtml(resolved.reference) + ' <span class="slide-ref-tr">(' + escapeHtml(sMod.shortName) + ')</span>';
+          } else {
+            // Option 3 (smart): single ref at bottom + (translation) under each; full ref under each if chapters/verses differ
+            if (hasNumberDiff) {
+              el.primaryInlineRef.innerHTML = escapeHtml(pRef) + ' <span class="inline-tr">(' + escapeHtml(pMod.shortName) + ')</span>';
+              el.secondaryInlineRef.innerHTML = escapeHtml(resolved.reference) + ' <span class="inline-tr">(' + escapeHtml(sMod.shortName) + ')</span>';
+              el.primaryInlineRef.classList.remove('hidden');
+              el.secondaryInlineRef.classList.remove('hidden');
+              el.slideReferenceBar.classList.add('hidden');
+            } else {
+              el.primaryInlineRef.innerHTML = '<span class="inline-tr">(' + escapeHtml(pMod.shortName) + ')</span>';
+              el.secondaryInlineRef.innerHTML = '<span class="inline-tr">(' + escapeHtml(sMod.shortName) + ')</span>';
+              el.primaryInlineRef.classList.remove('hidden');
+              el.secondaryInlineRef.classList.remove('hidden');
+              el.slideReferenceBar.classList.remove('hidden');
+              el.slideReference.textContent = pRef;
+            }
+          }
+        }
+        fitJointText(hasSec);
+      }
+
+      function renderAll() {
+        renderTopbarTranslations();
+        renderLeftVerses();
+        renderSlide();
+      }
+
+      document.querySelectorAll('#headerStyleSwitch .seg-btn').forEach(function (btn) {
+        btn.addEventListener('click', function (e) {
+          e.stopPropagation();
+          state.headerStyle = btn.getAttribute('data-hstyle');
+          document.querySelectorAll('#headerStyleSwitch .seg-btn').forEach(function (b) { b.classList.toggle('active', b === btn); });
+          menuOpen = true;
+          renderTopbarTranslations();
+        });
+      });
+
+      document.querySelectorAll('#uiThemeSwitch .seg-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var th = btn.getAttribute('data-theme');
+          document.body.setAttribute('data-ui-theme', th);
+          document.querySelectorAll('#uiThemeSwitch .seg-btn').forEach(function (b) { b.classList.toggle('active', b === btn); });
+        });
+      });
+
+      document.querySelectorAll('#presetsGrid .preset-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var p = btn.getAttribute('data-preset');
+          document.querySelectorAll('#presetsGrid .preset-btn').forEach(function (b) { b.classList.toggle('active', b === btn); });
+          if (p === 'john316') { state.bookId = 'JHN'; state.chapter = 3; state.verse = 16; }
+          else if (p === 'est89') { state.bookId = 'EST'; state.chapter = 8; state.verse = 9; }
+          else if (p === 'psa23') { state.primaryId = 'ubio-full'; state.secondaryId = 'synod-full'; state.dualEnabled = true; state.bMode = 2; state.bookId = 'PSA'; state.chapter = 23; state.verse = 1; }
+          else if (p === 'psa51') { state.primaryId = 'ubio-full'; state.secondaryId = 'bsb-full'; state.dualEnabled = true; state.bMode = 2; state.bookId = 'PSA'; state.chapter = 51; state.verse = 3; }
+          renderAll();
+        });
+      });
+
+      document.querySelectorAll('[data-ctrl]').forEach(function (group) {
+        var key = group.getAttribute('data-ctrl');
+        group.querySelectorAll('.seg-btn').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            var val = btn.getAttribute('data-val');
+            state[key] = key === 'secScale' ? Number(val) : val;
+            group.querySelectorAll('.seg-btn').forEach(function (b) { b.classList.toggle('active', b === btn); });
+            renderSlide();
+          });
+        });
+      });
+
+      document.addEventListener('click', function () {
+        if (menuOpen) { menuOpen = false; renderTopbarTranslations(); }
+      });
+
+      window.addEventListener('resize', renderSlide);
+      renderAll();
+    })();
+  </script>
+</body>
+</html>

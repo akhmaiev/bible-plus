@@ -1,0 +1,962 @@
+import argparse
+import ctypes
+from ctypes import wintypes
+import functools
+import json
+import os
+import shutil
+import sys
+import threading
+import time
+import urllib.parse
+import webbrowser
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+import webview
+
+from bible_library import BibleLibrary, OnlineCatalog
+
+DEFAULT_PORT = 17820
+APP_TITLE = "Bible Plus"
+PROJECTOR_TITLE = "Проєктор — Bible Plus"
+
+# (is_dark, caption_hex, text_hex, border_hex)
+UI_TITLEBAR_THEMES = {
+    "dark-midnight": (True, "#111827", "#f1f5f9", "#243044"),
+    "dark-graphite": (True, "#18181b", "#f4f4f5", "#2e2e34"),
+    "light-day": (False, "#ffffff", "#0f172a", "#cbd5e1"),
+    "light-warm": (False, "#fbf9f4", "#1f1b16", "#dfd7c9"),
+}
+
+# Dedicated WinDLL instances so pywebview.platforms.winforms argtypes never collide
+DWMAPI = None
+USER32 = None
+KERNEL32 = None
+GMEM_MOVEABLE = 0x0002
+CF_UNICODETEXT = 13
+if sys.platform == "win32":
+    DWMAPI = ctypes.WinDLL("dwmapi")
+    DWMAPI.DwmSetWindowAttribute.argtypes = [
+        wintypes.HWND,
+        wintypes.DWORD,
+        ctypes.c_void_p,
+        wintypes.DWORD,
+    ]
+    DWMAPI.DwmSetWindowAttribute.restype = ctypes.c_long
+
+    USER32 = ctypes.WinDLL("user32")
+    USER32.SetWindowPos.argtypes = [
+        wintypes.HWND,
+        wintypes.HWND,
+        ctypes.c_int,
+        ctypes.c_int,
+        ctypes.c_int,
+        ctypes.c_int,
+        wintypes.UINT,
+    ]
+    USER32.SetWindowPos.restype = wintypes.BOOL
+    USER32.ReleaseCapture.argtypes = []
+    USER32.ReleaseCapture.restype = wintypes.BOOL
+    USER32.SendMessageW.argtypes = [
+        wintypes.HWND,
+        wintypes.UINT,
+        wintypes.WPARAM,
+        wintypes.LPARAM,
+    ]
+    USER32.SendMessageW.restype = ctypes.c_ssize_t
+    USER32.SetWindowLongPtrW.argtypes = [
+        wintypes.HWND,
+        ctypes.c_int,
+        ctypes.c_void_p,
+    ]
+    USER32.SetWindowLongPtrW.restype = ctypes.c_void_p
+    USER32.CallWindowProcW.argtypes = [
+        ctypes.c_void_p,
+        wintypes.HWND,
+        wintypes.UINT,
+        wintypes.WPARAM,
+        wintypes.LPARAM,
+    ]
+    USER32.CallWindowProcW.restype = ctypes.c_ssize_t
+    USER32.ShowWindow.argtypes = [wintypes.HWND, ctypes.c_int]
+    USER32.ShowWindow.restype = wintypes.BOOL
+    USER32.IsZoomed.argtypes = [wintypes.HWND]
+    USER32.IsZoomed.restype = wintypes.BOOL
+    USER32.GetDpiForWindow.argtypes = [wintypes.HWND]
+    USER32.GetDpiForWindow.restype = wintypes.UINT
+    USER32.GetSystemMetricsForDpi.argtypes = [ctypes.c_int, wintypes.UINT]
+    USER32.GetSystemMetricsForDpi.restype = ctypes.c_int
+    USER32.OpenClipboard.argtypes = [wintypes.HWND]
+    USER32.OpenClipboard.restype = wintypes.BOOL
+    USER32.EmptyClipboard.argtypes = []
+    USER32.EmptyClipboard.restype = wintypes.BOOL
+    USER32.SetClipboardData.argtypes = [wintypes.UINT, wintypes.HANDLE]
+    USER32.SetClipboardData.restype = wintypes.HANDLE
+    USER32.CloseClipboard.argtypes = []
+    USER32.CloseClipboard.restype = wintypes.BOOL
+
+    KERNEL32 = ctypes.WinDLL("kernel32")
+    KERNEL32.GlobalAlloc.argtypes = [wintypes.UINT, ctypes.c_size_t]
+    KERNEL32.GlobalAlloc.restype = wintypes.HGLOBAL
+    KERNEL32.GlobalLock.argtypes = [wintypes.HGLOBAL]
+    KERNEL32.GlobalLock.restype = ctypes.c_void_p
+    KERNEL32.GlobalUnlock.argtypes = [wintypes.HGLOBAL]
+    KERNEL32.GlobalUnlock.restype = wintypes.BOOL
+    KERNEL32.GlobalFree.argtypes = [wintypes.HGLOBAL]
+    KERNEL32.GlobalFree.restype = wintypes.HGLOBAL
+
+LRESULT = ctypes.c_ssize_t
+WNDPROC_TYPE = ctypes.WINFUNCTYPE(
+    LRESULT, wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM
+)
+
+
+class NCCALCSIZE_PARAMS(ctypes.Structure):
+    _fields_ = [("rgrc", wintypes.RECT * 3), ("lppos", ctypes.c_void_p)]
+
+
+SWP_FRAMECHANGED = 0x0027  # SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_FRAMECHANGED
+GWLP_WNDPROC = -4
+WM_SIZE = 0x0005
+WM_NCDESTROY = 0x0082
+WM_NCCALCSIZE = 0x0083
+WM_NCLBUTTONDOWN = 0x00A1
+SIZE_RESTORED = 0
+SIZE_MAXIMIZED = 2
+SW_MAXIMIZE = 3
+SW_MINIMIZE = 6
+SW_RESTORE = 9
+SM_CXSIZEFRAME = 32
+SM_CYSIZEFRAME = 33
+SM_CXPADDEDBORDER = 92
+HTCAPTION = 2
+
+RESIZE_HT_MAP = {
+    "left": 10,
+    "right": 11,
+    "top": 12,
+    "top-left": 13,
+    "top-right": 14,
+    "bottom": 15,
+    "bottom-left": 16,
+    "bottom-right": 17,
+}
+
+
+def hex_to_colorref(hex_color: str) -> int:
+    s = hex_color.lstrip("#")
+    r = int(s[0:2], 16)
+    g = int(s[2:4], 16)
+    b = int(s[4:6], 16)
+    return (b << 16) | (g << 8) | r
+
+
+def _dwm_set_int(hwnd: int, attr: int, value: int) -> int:
+    if DWMAPI is None or not hwnd:
+        return -1
+    val = ctypes.c_int(int(value))
+    return int(
+        DWMAPI.DwmSetWindowAttribute(
+            wintypes.HWND(hwnd),
+            wintypes.DWORD(attr),
+            ctypes.byref(val),
+            wintypes.DWORD(ctypes.sizeof(val)),
+        )
+    )
+
+
+def _run_on_ui(form, fn, wait: bool = True):
+    if form is None:
+        return None
+    if not getattr(form, "InvokeRequired", False):
+        return fn()
+    from System import Action
+
+    result_box = []
+    err_box = []
+
+    def wrapper():
+        try:
+            result_box.append(fn())
+        except Exception as exc:
+            err_box.append(exc)
+
+    if wait:
+        form.Invoke(Action(wrapper))
+        if err_box:
+            raise err_box[0]
+        return result_box[0] if result_box else None
+    form.BeginInvoke(Action(wrapper))
+    return None
+
+
+def get_window_hwnd(win, fallback_title: str | None = None) -> int | None:
+    if win is not None:
+        native = getattr(win, "native", None)
+        if native is not None:
+            def _read_handle():
+                handle = getattr(native, "Handle", None)
+                if handle is None:
+                    return 0
+                for attr in ("ToInt64", "ToInt32"):
+                    fn = getattr(handle, attr, None)
+                    if callable(fn):
+                        val = int(fn())
+                        if val:
+                            return val
+                return 0
+
+            try:
+                hwnd = _run_on_ui(native, _read_handle, wait=True)
+                if hwnd:
+                    return int(hwnd)
+            except Exception:
+                pass
+    if fallback_title and USER32 is not None:
+        try:
+            hwnd = USER32.FindWindowW(None, fallback_title)
+            if hwnd:
+                return int(hwnd)
+        except Exception:
+            pass
+    return None
+
+
+def apply_dwm_titlebar(
+    win,
+    theme_id: str,
+    fallback_title: str | None = None,
+    is_frameless: bool = False,
+    is_maximized: bool = False,
+    cached_hwnd: int | None = None,
+    redraw_frame: bool = True,
+) -> dict:
+    if sys.platform != "win32" or DWMAPI is None:
+        return {"ok": False, "reason": "not-win32"}
+    is_dark, caption_hex, text_hex, border_hex = UI_TITLEBAR_THEMES.get(
+        theme_id, UI_TITLEBAR_THEMES["dark-graphite"]
+    )
+    hwnd = cached_hwnd or get_window_hwnd(win, fallback_title)
+    if not hwnd:
+        return {"ok": False, "reason": "no-hwnd"}
+
+    hrs = {}
+    try:
+        dark_val = 1 if is_dark else 0
+        for attr in (20, 19):  # DWMWA_USE_IMMERSIVE_DARK_MODE (Win11 / Win10)
+            hrs[f"dark_{attr}"] = _dwm_set_int(hwnd, attr, dark_val)
+        if is_frameless:
+            # 33: DWMWA_WINDOW_CORNER_PREFERENCE (1 = DONOTROUND, 2 = ROUND)
+            hrs["corners_33"] = _dwm_set_int(hwnd, 33, 1 if is_maximized else 2)
+            # 34: DWMWA_BORDER_COLOR (0xFFFFFFFE = COLOR_NONE)
+            border_val = 0xFFFFFFFE if is_maximized else hex_to_colorref(border_hex)
+            hrs["border_34"] = _dwm_set_int(hwnd, 34, border_val)
+        else:
+            hrs["caption_35"] = _dwm_set_int(hwnd, 35, hex_to_colorref(caption_hex))
+            hrs["text_36"] = _dwm_set_int(hwnd, 36, hex_to_colorref(text_hex))
+
+        if redraw_frame and USER32 is not None:
+            USER32.SetWindowPos(wintypes.HWND(hwnd), None, 0, 0, 0, 0, SWP_FRAMECHANGED)
+        return {"ok": True, "hwnd": int(hwnd), "hr": hrs}
+    except Exception as exc:
+        return {"ok": False, "error": str(exc), "hr": hrs}
+
+
+def get_base_dir() -> Path:
+    if getattr(sys, "frozen", False) and hasattr(sys, "_MEIPASS"):
+        return Path(sys._MEIPASS)
+    return Path(__file__).resolve().parent.parent
+
+
+def get_app_data_dir() -> Path:
+    appdata = os.environ.get("APPDATA")
+    base = Path(appdata) if appdata else Path.home()
+    new_dir = base / "Bible Plus"
+    if not new_dir.exists():
+        for old_name in ("BiblePlus", "BibleOnScreen"):
+            old_dir = base / old_name
+            if old_dir.exists():
+                try:
+                    shutil.copytree(old_dir, new_dir)
+                    break
+                except Exception:
+                    pass
+    new_dir.mkdir(parents=True, exist_ok=True)
+    return new_dir
+
+
+def get_storage_dir() -> Path:
+    storage = get_app_data_dir() / "webview_data"
+    storage.mkdir(parents=True, exist_ok=True)
+    return storage
+
+
+class QuietStaticHandler(SimpleHTTPRequestHandler):
+    library: BibleLibrary | None = None
+    catalog: OnlineCatalog | None = None
+
+    def log_message(self, format, *args):
+        pass
+
+    def end_headers(self):
+        path = (self.path or "").split("?", 1)[0].lower()
+        if path.endswith((".html", ".js", ".css")) or path.startswith("/api/"):
+            self.send_header("Cache-Control", "no-store")
+        super().end_headers()
+
+    def _send_json(self, status: int, payload: dict) -> None:
+        raw = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(raw)))
+        self.end_headers()
+        self.wfile.write(raw)
+
+    def _read_body_bytes(self) -> bytes:
+        length = int(self.headers.get("Content-Length") or "0")
+        if length <= 0:
+            return b""
+        return self.rfile.read(length)
+
+    def _read_body_json(self) -> dict:
+        raw = self._read_body_bytes()
+        if not raw:
+            return {}
+        return json.loads(raw.decode("utf-8"))
+
+    def do_GET(self):
+        parsed_url = urllib.parse.urlparse(self.path)
+        path = parsed_url.path
+        if not path.startswith("/api/"):
+            return super().do_GET()
+
+        lib = self.library
+        cat = self.catalog
+        if lib is None or cat is None:
+            return self._send_json(500, {"error": "Library not initialized"})
+
+        try:
+            if path == "/api/modules":
+                return self._send_json(200, lib.list_modules())
+
+            if path.startswith("/api/modules/"):
+                mod_id = urllib.parse.unquote(path[len("/api/modules/"):]).strip("/")
+                mod = lib.get_module_payload(mod_id)
+                if mod is None:
+                    return self._send_json(404, {"error": "Модуль не знайдено."})
+                return self._send_json(200, mod)
+
+            if path == "/api/catalog":
+                qs = urllib.parse.parse_qs(parsed_url.query)
+                force = qs.get("refresh", ["0"])[0] in ("1", "true", "yes")
+                return self._send_json(200, cat.list_translations(force_refresh=force))
+
+            if path.startswith("/api/catalog/status/"):
+                job_id = urllib.parse.unquote(path[len("/api/catalog/status/"):]).strip("/")
+                status = cat.get_job_status(job_id)
+                if status is None:
+                    return self._send_json(404, {"error": "Завдання не знайдено."})
+                return self._send_json(200, status)
+
+            return self._send_json(404, {"error": "Unknown API endpoint"})
+        except Exception as exc:
+            return self._send_json(500, {"error": str(exc)})
+
+    def do_POST(self):
+        parsed_url = urllib.parse.urlparse(self.path)
+        path = parsed_url.path
+        if not path.startswith("/api/"):
+            return self._send_json(404, {"error": "Not found"})
+
+        lib = self.library
+        cat = self.catalog
+        if lib is None or cat is None:
+            return self._send_json(500, {"error": "Library not initialized"})
+
+        try:
+            if path == "/api/modules/preview":
+                raw_name = urllib.parse.unquote(self.headers.get("X-Filename") or "bible.xml")
+                strip_markup = (self.headers.get("X-Strip-Markup") or "true").lower() != "false"
+                canonical_only = (self.headers.get("X-Canonical-Only") or "true").lower() != "false"
+                body = self._read_body_bytes()
+                res = lib.preview_upload(
+                    raw_name,
+                    body,
+                    strip_markup=strip_markup,
+                    canonical_only=canonical_only,
+                )
+                return self._send_json(200, res)
+
+            if path == "/api/modules/commit":
+                data = self._read_body_json()
+                mod = lib.commit_staged(
+                    staging_token=str(data.get("stagingToken") or ""),
+                    name=data.get("name"),
+                    short_name=data.get("shortName"),
+                    language=data.get("language"),
+                    strip_markup=bool(data.get("stripMarkup", True)),
+                    canonical_only=bool(data.get("canonicalOnly", True)),
+                    overwrite=bool(data.get("overwrite", True)),
+                )
+                return self._send_json(200, {"module": mod})
+
+            if path == "/api/modules/rescan":
+                preferred_order = None
+                try:
+                    body = self._read_body_json()
+                    if isinstance(body, dict) and isinstance(body.get("orderedIds"), list):
+                        preferred_order = [str(x) for x in body["orderedIds"]]
+                except Exception:
+                    preferred_order = None
+                modules = lib.rescan(preferred_order=preferred_order)
+                return self._send_json(200, {"modules": modules})
+
+            if path == "/api/modules/reorder":
+                data = self._read_body_json()
+                ordered_ids = data.get("orderedIds") or []
+                modules = lib.reorder_modules([str(x) for x in ordered_ids])
+                return self._send_json(200, {"modules": modules})
+
+            if path == "/api/welcome-dismiss":
+                lib.dismiss_welcome()
+                return self._send_json(200, {"ok": True})
+
+            if path == "/api/open-bibles-folder":
+                if sys.platform == "win32":
+                    os.startfile(str(lib.bibles_dir))
+                return self._send_json(200, {"ok": True, "path": str(lib.bibles_dir)})
+
+            if path == "/api/catalog/install":
+                data = self._read_body_json()
+                job_id = cat.start_install(str(data.get("translationId") or ""))
+                return self._send_json(200, {"jobId": job_id})
+
+            return self._send_json(404, {"error": "Unknown API endpoint"})
+        except ValueError as exc:
+            return self._send_json(400, {"error": str(exc)})
+        except Exception as exc:
+            return self._send_json(500, {"error": str(exc)})
+
+    def do_PATCH(self):
+        parsed_url = urllib.parse.urlparse(self.path)
+        path = parsed_url.path
+        lib = self.library
+        if lib is None:
+            return self._send_json(500, {"error": "Library not initialized"})
+        if path.startswith("/api/modules/"):
+            mod_id = urllib.parse.unquote(path[len("/api/modules/"):]).strip("/")
+            try:
+                patch = self._read_body_json()
+                updated = lib.update_module_meta(mod_id, patch)
+                if updated is None:
+                    return self._send_json(404, {"error": "Модуль не знайдено."})
+                return self._send_json(200, {"module": updated})
+            except Exception as exc:
+                return self._send_json(400, {"error": str(exc)})
+        return self._send_json(404, {"error": "Unknown API endpoint"})
+
+    def do_DELETE(self):
+        parsed_url = urllib.parse.urlparse(self.path)
+        path = parsed_url.path
+        lib = self.library
+        if lib is None:
+            return self._send_json(500, {"error": "Library not initialized"})
+        if path.startswith("/api/modules/"):
+            mod_id = urllib.parse.unquote(path[len("/api/modules/"):]).strip("/")
+            ok = lib.delete_module(mod_id)
+            if not ok:
+                return self._send_json(404, {"error": "Модуль не знайдено."})
+            return self._send_json(200, {"ok": True})
+        return self._send_json(404, {"error": "Unknown API endpoint"})
+
+
+def start_static_server(
+    directory: Path,
+    library: BibleLibrary | None = None,
+    catalog: OnlineCatalog | None = None,
+) -> tuple[ThreadingHTTPServer, str]:
+    class BoundHandler(QuietStaticHandler):
+        pass
+
+    class AppHTTPServer(ThreadingHTTPServer):
+        # On Windows, SO_REUSEADDR allows a second process to silently shadow the same port
+        # while the old process keeps serving requests. Disable it on Windows so a fresh launch
+        # immediately falls back to a free port instead of talking to an older server.
+        allow_reuse_address = sys.platform != "win32"
+
+    BoundHandler.library = library
+    BoundHandler.catalog = catalog
+    handler = functools.partial(BoundHandler, directory=str(directory))
+    try:
+        server = AppHTTPServer(("127.0.0.1", DEFAULT_PORT), handler)
+    except OSError:
+        server = AppHTTPServer(("127.0.0.1", 0), handler)
+    port = server.server_address[1]
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    return server, f"http://127.0.0.1:{port}"
+
+
+class DesktopApi:
+    def __init__(self, base_url: str, icon_path: Path | None):
+        self._base_url = base_url
+        self._icon_path = icon_path
+        self._operator_win = None
+        self._operator_hwnd = None
+        self._projector_win = None
+        self._projector_mode = None
+        self._ui_theme = "dark-graphite"
+        self._is_maximized = False
+        self._wndproc_ref = None
+        self._orig_wndproc = None
+        self._hooks_initialized = False
+        self._lock = threading.Lock()
+
+    def _notify_window_state(self) -> None:
+        op = self._operator_win
+        if op is None:
+            return
+        state_js = "true" if self._is_maximized else "false"
+        try:
+            op.evaluate_js(
+                f"window.BibleApp && window.BibleApp.onNativeWindowState && window.BibleApp.onNativeWindowState({{maximized: {state_js}}})"
+            )
+        except Exception:
+            pass
+
+    def init_operator_window_hooks(self) -> None:
+        op = self._operator_win
+        if op is None or self._hooks_initialized or sys.platform != "win32" or USER32 is None:
+            return
+        form = getattr(op, "native", None)
+        if form is None:
+            return
+        self._hooks_initialized = True
+
+        def _setup():
+            try:
+                hwnd = int(form.Handle.ToInt64())
+            except Exception:
+                hwnd = int(form.Handle.ToInt32())
+            self._operator_hwnd = hwnd
+
+            def _wndproc(h, msg, wp, lp):
+                if msg == WM_NCCALCSIZE:
+                    if wp:
+                        if USER32.IsZoomed(h):
+                            dpi = int(USER32.GetDpiForWindow(h) or 96)
+                            bx = int(USER32.GetSystemMetricsForDpi(SM_CXSIZEFRAME, dpi)) + int(
+                                USER32.GetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi)
+                            )
+                            by = int(USER32.GetSystemMetricsForDpi(SM_CYSIZEFRAME, dpi)) + int(
+                                USER32.GetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi)
+                            )
+                            params = ctypes.cast(lp, ctypes.POINTER(NCCALCSIZE_PARAMS)).contents
+                            params.rgrc[0].left += bx
+                            params.rgrc[0].right -= bx
+                            params.rgrc[0].top += by
+                            params.rgrc[0].bottom -= by
+                    return 0
+
+                if msg == WM_SIZE and wp in (SIZE_MAXIMIZED, SIZE_RESTORED):
+                    new_max = wp == SIZE_MAXIMIZED
+                    if new_max != self._is_maximized:
+                        self._is_maximized = new_max
+                        apply_dwm_titlebar(
+                            op,
+                            self._ui_theme,
+                            APP_TITLE,
+                            is_frameless=True,
+                            is_maximized=new_max,
+                            cached_hwnd=h,
+                            redraw_frame=False,
+                        )
+                        threading.Thread(target=self._notify_window_state, daemon=True).start()
+
+                orig = self._orig_wndproc
+                if msg == WM_NCDESTROY:
+                    if orig:
+                        USER32.SetWindowLongPtrW(h, GWLP_WNDPROC, orig)
+                        self._orig_wndproc = None
+                        return USER32.CallWindowProcW(orig, h, msg, wp, lp)
+                    return 0
+
+                if orig:
+                    return USER32.CallWindowProcW(orig, h, msg, wp, lp)
+                return 0
+
+            self._wndproc_ref = WNDPROC_TYPE(_wndproc)
+            self._orig_wndproc = USER32.SetWindowLongPtrW(
+                wintypes.HWND(hwnd),
+                GWLP_WNDPROC,
+                ctypes.cast(self._wndproc_ref, ctypes.c_void_p),
+            )
+            self._is_maximized = bool(USER32.IsZoomed(wintypes.HWND(hwnd)))
+            USER32.SetWindowPos(wintypes.HWND(hwnd), None, 0, 0, 0, 0, SWP_FRAMECHANGED)
+
+        try:
+            _run_on_ui(form, _setup, wait=True)
+        except Exception:
+            pass
+        apply_dwm_titlebar(
+            op,
+            self._ui_theme,
+            APP_TITLE,
+            is_frameless=True,
+            is_maximized=self._is_maximized,
+            cached_hwnd=self._operator_hwnd,
+            redraw_frame=False,
+        )
+        self._notify_window_state()
+
+    def get_window_state(self) -> dict:
+        if sys.platform == "win32" and USER32 is not None and self._operator_hwnd:
+            self._is_maximized = bool(USER32.IsZoomed(wintypes.HWND(self._operator_hwnd)))
+        return {"maximized": bool(self._is_maximized), "frameless": True}
+
+    def minimize_window(self) -> dict:
+        if sys.platform != "win32" or USER32 is None or not self._operator_hwnd:
+            return {"ok": False}
+        try:
+            USER32.ShowWindow(wintypes.HWND(self._operator_hwnd), SW_MINIMIZE)
+            return {"ok": True}
+        except Exception as exc:
+            return {"ok": False, "error": str(exc)}
+
+    def toggle_maximize_window(self) -> dict:
+        if sys.platform != "win32" or USER32 is None or not self._operator_hwnd:
+            return {"ok": False, "maximized": bool(self._is_maximized)}
+        hwnd_w = wintypes.HWND(self._operator_hwnd)
+        try:
+            if USER32.IsZoomed(hwnd_w):
+                USER32.ShowWindow(hwnd_w, SW_RESTORE)
+            else:
+                USER32.ShowWindow(hwnd_w, SW_MAXIMIZE)
+            is_max = bool(USER32.IsZoomed(hwnd_w))
+            self._is_maximized = is_max
+            return {"ok": True, "maximized": is_max}
+        except Exception as exc:
+            return {"ok": False, "error": str(exc), "maximized": bool(self._is_maximized)}
+
+    def close_window(self) -> dict:
+        op = self._operator_win
+        if op is None:
+            return {"ok": False}
+        try:
+            op.destroy()
+            return {"ok": True}
+        except Exception as exc:
+            return {"ok": False, "error": str(exc)}
+
+    def start_window_drag(self) -> dict:
+        if sys.platform != "win32" or USER32 is None:
+            return {"ok": False}
+        op = self._operator_win
+        form = getattr(op, "native", None) if op is not None else None
+        if form is None:
+            return {"ok": False}
+
+        def _do():
+            hwnd = self._operator_hwnd or int(form.Handle.ToInt64())
+            USER32.ReleaseCapture()
+            USER32.SendMessageW(wintypes.HWND(hwnd), WM_NCLBUTTONDOWN, HTCAPTION, 0)
+
+        try:
+            _run_on_ui(form, _do, wait=False)
+            return {"ok": True}
+        except Exception as exc:
+            return {"ok": False, "error": str(exc)}
+
+    def start_window_resize(self, edge: str = "") -> dict:
+        if sys.platform != "win32" or USER32 is None:
+            return {"ok": False}
+        if self._operator_hwnd and USER32.IsZoomed(wintypes.HWND(self._operator_hwnd)):
+            return {"ok": False}
+        ht_code = RESIZE_HT_MAP.get(str(edge or "").strip().lower())
+        if not ht_code:
+            return {"ok": False}
+        op = self._operator_win
+        form = getattr(op, "native", None) if op is not None else None
+        if form is None:
+            return {"ok": False}
+
+        def _do():
+            hwnd = self._operator_hwnd or int(form.Handle.ToInt64())
+            USER32.ReleaseCapture()
+            USER32.SendMessageW(wintypes.HWND(hwnd), WM_NCLBUTTONDOWN, ht_code, 0)
+
+        try:
+            _run_on_ui(form, _do, wait=False)
+            return {"ok": True}
+        except Exception as exc:
+            return {"ok": False, "error": str(exc)}
+
+    def set_window_theme(self, theme_id: str = "dark-graphite") -> dict:
+        self._ui_theme = str(theme_id or "dark-graphite")
+        dwm_res = apply_dwm_titlebar(
+            self._operator_win,
+            self._ui_theme,
+            APP_TITLE,
+            is_frameless=True,
+            is_maximized=self._is_maximized,
+            cached_hwnd=self._operator_hwnd,
+        )
+        return {"ok": True, "theme": self._ui_theme, "dwm": dwm_res}
+
+    def set_operator_window(self, win) -> None:
+        self._operator_win = win
+
+    def get_screens(self) -> list[dict]:
+        screens = list(webview.screens)
+        result = []
+        for i, s in enumerate(screens):
+            result.append(
+                {
+                    "index": i,
+                    "width": int(s.width),
+                    "height": int(s.height),
+                    "x": int(s.x),
+                    "y": int(s.y),
+                    "label": f"Екран {i + 1} ({s.width}×{s.height})",
+                }
+            )
+        return result
+
+    def _resolve_target(self, mode: str):
+        screens = list(webview.screens)
+        if not screens:
+            return None, False
+
+        mode = str(mode or "auto").strip()
+        if mode == "window":
+            return screens[0], False
+
+        if mode.startswith("screen:"):
+            try:
+                idx = int(mode.split(":", 1)[1])
+                if 0 <= idx < len(screens):
+                    return screens[idx], True
+            except ValueError:
+                pass
+
+        # Auto: prefer 2nd screen fullscreen; otherwise windowed on primary
+        if len(screens) >= 2:
+            return screens[1], True
+        return screens[0], False
+
+    def _on_projector_closed(self) -> None:
+        with self._lock:
+            self._projector_win = None
+            self._projector_mode = None
+        op = self._operator_win
+        if op is not None:
+            try:
+                op.evaluate_js(
+                    "window.BibleApp && window.BibleApp.onNativeProjectorClosed && window.BibleApp.onNativeProjectorClosed()"
+                )
+            except Exception:
+                pass
+
+    def open_projector(self, mode: str = "auto") -> dict:
+        mode = str(mode or "auto").strip()
+        target_screen, use_fs = self._resolve_target(mode)
+
+        with self._lock:
+            existing = self._projector_win
+            if existing is not None:
+                if self._projector_mode == mode:
+                    try:
+                        existing.restore()
+                        existing.show()
+                    except Exception:
+                        pass
+                    return {"ok": True, "alreadyOpen": True, "fullscreen": use_fs}
+                else:
+                    try:
+                        existing.destroy()
+                    except Exception:
+                        pass
+                    self._projector_win = None
+                    self._projector_mode = None
+
+        kwargs = {
+            "url": f"{self._base_url}/projector.html",
+            "js_api": self,
+            "width": 1280,
+            "height": 720,
+            "resizable": True,
+            "fullscreen": use_fs,
+            "background_color": "#000000",
+            "text_select": False,
+        }
+        if target_screen is not None:
+            kwargs["screen"] = target_screen
+
+        win = webview.create_window(PROJECTOR_TITLE, **kwargs)
+        win.events.shown += lambda: apply_dwm_titlebar(win, "dark-graphite", PROJECTOR_TITLE)
+        win.events.closed += self._on_projector_closed
+
+        with self._lock:
+            self._projector_win = win
+            self._projector_mode = mode
+
+        return {"ok": True, "alreadyOpen": False, "fullscreen": use_fs}
+
+    def close_projector(self) -> dict:
+        with self._lock:
+            win = self._projector_win
+            self._projector_win = None
+            self._projector_mode = None
+        if win is not None:
+            try:
+                win.destroy()
+            except Exception:
+                pass
+        return {"ok": True}
+
+    def toggle_projector_fullscreen(self) -> dict:
+        with self._lock:
+            win = self._projector_win
+        if win is not None:
+            try:
+                win.toggle_fullscreen()
+                return {"ok": True}
+            except Exception as e:
+                return {"ok": False, "error": str(e)}
+        return {"ok": False}
+
+    def save_json_file(self, default_name: str, json_text: str) -> dict:
+        op = self._operator_win
+        if op is None:
+            return {"saved": False}
+        save_type = getattr(getattr(webview, "FileDialog", None), "SAVE", None)
+        if save_type is None:
+            save_type = getattr(webview, "SAVE_DIALOG", 30)
+        try:
+            res = op.create_file_dialog(
+                save_type,
+                save_filename=str(default_name or "bible-plus-config.json"),
+                file_types=("JSON файли (*.json)", "Усі файли (*.*)"),
+            )
+        except Exception as e:
+            return {"saved": False, "error": str(e)}
+
+        if not res:
+            return {"saved": False}
+
+        target = res[0] if isinstance(res, (list, tuple)) else res
+        if not target:
+            return {"saved": False}
+
+        Path(str(target)).write_text(str(json_text or ""), encoding="utf-8")
+        return {"saved": True, "path": str(target)}
+
+    def copy_to_clipboard(self, text: str) -> dict:
+        if sys.platform != "win32" or USER32 is None or KERNEL32 is None:
+            return {"ok": False, "reason": "not-win32"}
+        data = (str(text or "")).encode("utf-16-le") + b"\x00\x00"
+        opened = False
+        for _ in range(5):
+            if USER32.OpenClipboard(None):
+                opened = True
+                break
+            time.sleep(0.02)
+        if not opened:
+            return {"ok": False, "error": "OpenClipboard failed"}
+
+        hglobal = None
+        try:
+            USER32.EmptyClipboard()
+            hglobal = KERNEL32.GlobalAlloc(GMEM_MOVEABLE, len(data))
+            if not hglobal:
+                return {"ok": False, "error": "GlobalAlloc failed"}
+            ptr = KERNEL32.GlobalLock(hglobal)
+            if not ptr:
+                KERNEL32.GlobalFree(hglobal)
+                return {"ok": False, "error": "GlobalLock failed"}
+            try:
+                ctypes.memmove(ptr, data, len(data))
+            finally:
+                KERNEL32.GlobalUnlock(hglobal)
+            handle = USER32.SetClipboardData(CF_UNICODETEXT, hglobal)
+            if not handle:
+                KERNEL32.GlobalFree(hglobal)
+                return {"ok": False, "error": "SetClipboardData failed"}
+            return {"ok": True}
+        except Exception as exc:
+            return {"ok": False, "error": str(exc)}
+        finally:
+            USER32.CloseClipboard()
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Bible Plus")
+    parser.add_argument("--web", action="store_true", help="Run local HTTP server and open in default browser for UI dev/testing")
+    args, _ = parser.parse_known_args()
+
+    base_dir = get_base_dir()
+    app_data_dir = get_app_data_dir()
+    storage_dir = get_storage_dir()
+    icon_path = base_dir / "desktop" / "app.ico"
+    if not icon_path.exists():
+        icon_path = None
+
+    library = BibleLibrary(app_data_dir, base_dir)
+    catalog = OnlineCatalog(library)
+    server, base_url = start_static_server(base_dir, library=library, catalog=catalog)
+
+    if args.web:
+        url = f"{base_url}/index.html"
+        print(f"Bible Plus web dev server: {url}")
+        if f":{DEFAULT_PORT}" not in base_url:
+            print(f"Note: port {DEFAULT_PORT} is already in use by an older instance; opened fresh port.")
+        print("Press Ctrl+C to stop.")
+        webbrowser.open(url)
+        try:
+            while True:
+                time.sleep(0.5)
+        except KeyboardInterrupt:
+            pass
+        finally:
+            server.shutdown()
+        return
+
+    api = DesktopApi(base_url, icon_path)
+
+    operator_win = webview.create_window(
+        APP_TITLE,
+        url=f"{base_url}/index.html",
+        js_api=api,
+        width=1280,
+        height=780,
+        min_size=(1024, 640),
+        maximized=True,
+        frameless=False,
+        easy_drag=False,
+        shadow=True,
+        background_color="#111113",
+        text_select=True,
+    )
+    api.set_operator_window(operator_win)
+    operator_win.events.shown += api.init_operator_window_hooks
+
+    def on_operator_closed() -> None:
+        api.close_projector()
+        try:
+            server.shutdown()
+        except Exception:
+            pass
+
+    operator_win.events.closed += on_operator_closed
+
+    webview.start(
+        gui="edgechromium",
+        private_mode=False,
+        storage_path=str(storage_dir),
+        icon=str(icon_path) if icon_path else None,
+    )
+
+
+if __name__ == "__main__":
+    main()

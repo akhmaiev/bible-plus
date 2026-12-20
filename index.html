@@ -1,0 +1,1066 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Bible Plus — Пульт оператора</title>
+  <meta name="theme-color" id="metaThemeColor" content="#18181b">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%232563eb'/%3E%3Cpath d='M16 7v18M10 13h12' stroke='%23ffffff' stroke-width='3.2' stroke-linecap='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="css/projector.css">
+  <link rel="stylesheet" href="css/operator.css">
+</head>
+<body class="operator-body" data-ui-theme="dark-graphite">
+  <!-- FRAMELESS WINDOW RESIZE HANDLES (desktop app only, when not maximized) -->
+  <div id="windowResizeHandles" class="window-resize-handles" aria-hidden="true">
+    <div class="win-resize-handle win-resize-top" data-resize="top"></div>
+    <div class="win-resize-handle win-resize-right" data-resize="right"></div>
+    <div class="win-resize-handle win-resize-bottom" data-resize="bottom"></div>
+    <div class="win-resize-handle win-resize-left" data-resize="left"></div>
+    <div class="win-resize-handle win-resize-top-left" data-resize="top-left"></div>
+    <div class="win-resize-handle win-resize-top-right" data-resize="top-right"></div>
+    <div class="win-resize-handle win-resize-bottom-left" data-resize="bottom-left"></div>
+    <div class="win-resize-handle win-resize-bottom-right" data-resize="bottom-right"></div>
+  </div>
+
+  <!-- DESKTOP WINDOW TITLEBAR (frameless .exe only) -->
+  <div id="windowTitlebar" class="window-titlebar" aria-label="Заголовок вікна">
+    <div class="window-titlebar-drag">
+      <span class="window-titlebar-icon" aria-hidden="true"><svg class="ui-svg" viewBox="0 0 16 16" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M8 2.2v11.6M4.2 6h7.6"/></svg></span>
+      <span class="window-titlebar-title" data-i18n="app.title">Bible Plus</span>
+    </div>
+    <div id="windowControls" class="window-controls">
+      <button id="winMinBtn" class="win-ctrl-btn" type="button" title="Згорнути" aria-label="Згорнути" data-i18n-title="win.minimize" data-i18n-aria="win.minimize">
+        <svg viewBox="0 0 12 12" width="10" height="10" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true">
+          <line x1="1" y1="6" x2="11" y2="6"/>
+        </svg>
+      </button>
+      <button id="winMaxBtn" class="win-ctrl-btn" type="button" title="На весь екран" aria-label="На весь екран" data-i18n-title="win.maximize" data-i18n-aria="win.maximize">
+        <svg viewBox="0 0 12 12" width="10" height="10" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true">
+          <rect x="1.5" y="1.5" width="9" height="9" rx="0.5"/>
+        </svg>
+      </button>
+      <button id="winCloseBtn" class="win-ctrl-btn win-ctrl-close" type="button" title="Закрити" aria-label="Закрити" data-i18n-title="win.close" data-i18n-aria="win.close">
+        <svg viewBox="0 0 12 12" width="10" height="10" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" aria-hidden="true">
+          <line x1="2" y1="2" x2="10" y2="10"/>
+          <line x1="10" y1="2" x2="2" y2="10"/>
+        </svg>
+      </button>
+    </div>
+  </div>
+
+  <!-- TOP BAR -->
+  <header class="topbar" id="topbar">
+    <div class="search-boxes">
+      <div class="search-box-wrap search-ref-wrap">
+        <div class="omnibox">
+          <span class="omnibox-icon" aria-hidden="true">
+            <svg class="omnibox-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M2 5.5A2.5 2.5 0 0 1 4.5 3H9a3 3 0 0 1 3 3v14a2.5 2.5 0 0 0-2.5-2.5H4.5A2.5 2.5 0 0 1 2 15V5.5z"/>
+              <path d="M22 5.5A2.5 2.5 0 0 0 19.5 3H15a3 3 0 0 0-3 3v14a2.5 2.5 0 0 1 2.5-2.5h5A2.5 2.5 0 0 0 22 15V5.5z"/>
+            </svg>
+          </span>
+          <input
+            id="refSearchInput"
+            type="text"
+            autocomplete="off"
+            spellcheck="false"
+            placeholder="Ів 3:16"
+            data-i18n-placeholder="search.refPlaceholder"
+          >
+          <button id="refSearchClearBtn" class="omnibox-clear hidden" type="button" title="Очистити" data-i18n-title="search.clear"><svg class="ui-svg" viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
+          <kbd id="kbdSearchRef" class="omnibox-kbd">F</kbd>
+        </div>
+        <div id="refSearchDropdown" class="omnibox-dropdown hidden"></div>
+      </div>
+
+      <div class="search-box-wrap search-text-wrap">
+        <div class="omnibox">
+          <span class="omnibox-icon" aria-hidden="true">
+            <svg class="omnibox-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="11" cy="11" r="7"/>
+              <line x1="21" y1="21" x2="16.65" y2="16.65"/>
+            </svg>
+          </span>
+          <input
+            id="textSearchInput"
+            type="text"
+            autocomplete="off"
+            spellcheck="false"
+            placeholder="Пошук за словами"
+            data-i18n-placeholder="search.textPlaceholder"
+          >
+          <button id="textSearchClearBtn" class="omnibox-clear hidden" type="button" title="Очистити" data-i18n-title="search.clear"><svg class="ui-svg" viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
+          <kbd id="kbdSearchText" class="omnibox-kbd">S</kbd>
+        </div>
+        <div id="textSearchDropdown" class="omnibox-dropdown hidden"></div>
+      </div>
+    </div>
+
+    <div class="topbar-right">
+      <div class="module-picker" id="modulePicker">
+        <button id="modulePickerBtn" class="btn-module-picker" type="button" aria-haspopup="listbox" aria-expanded="false" title="Переклад Біблії" data-i18n-title="topbar.translationTitle">
+          <span id="modulePickerLabel" class="module-picker-label" data-i18n="topbar.translationDefault">Переклад</span>
+          <span class="module-picker-caret" aria-hidden="true"><svg class="ui-svg" viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg></span>
+        </button>
+        <div id="moduleDropdown" class="module-dropdown hidden" role="listbox" aria-label="Переклад Біблії" data-i18n-aria="topbar.translationTitle"></div>
+      </div>
+
+      <div class="topbar-actions">
+      <button id="openProjectorBtn" class="btn btn-projector" type="button" title="Відкрити вікно проєктора" data-i18n-title="topbar.projectorOpenTitle">
+        <span class="projector-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="2" y="4" width="20" height="13" rx="2"/>
+            <path d="M8 21h8M12 17v4"/>
+          </svg>
+        </span>
+        <span class="status-dot" id="projectorStatusDot"></span>
+        <span id="openProjectorLabel" data-i18n="topbar.projector">Проєктор</span>
+      </button>
+
+      <button id="openSettingsBtn" class="btn btn-ghost btn-icon-sq" type="button" title="Налаштування (інтерфейс, переклади, клавіші)" aria-label="Налаштування" data-i18n-title="topbar.settingsTitle" data-i18n-aria="topbar.settingsAria">
+        <svg class="settings-gear-svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="3"/>
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+        </svg>
+      </button>
+
+      <button id="browserFullscreenBtn" class="btn btn-ghost btn-icon-sq browser-fullscreen-btn" type="button" title="На весь екран (F11)" aria-label="На весь екран" data-i18n-title="topbar.fullscreenTitle" data-i18n-aria="topbar.fullscreenAria">
+        <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M2 6V2h4M14 6V2h-4M2 10v4h4M14 10v4h-4"/>
+        </svg>
+      </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- MAIN WORKSPACE -->
+  <main class="workspace">
+    <!-- LEFT COLUMN: SINGLE BOOK PICKER BUTTON & VERSES -->
+    <section class="nav-pane">
+      <div class="nav-topbar">
+        <div class="book-picker-group">
+          <button id="prevChapterBtn" class="btn-ch-step" type="button" title="Попередній розділ" data-i18n-title="nav.prevChapter"><svg class="ui-svg" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3.5L5.5 8 10 12.5"/></svg></button>
+          <button
+            id="openBookPickerBtn"
+            class="btn-book-picker"
+            type="button"
+            aria-haspopup="dialog"
+            aria-expanded="false"
+            title="Обрати книгу та розділ Біблії"
+            data-i18n-title="nav.bookPickerTitle"
+          >
+            <span id="bookPickerBtnLabel" data-i18n="nav.chooseBook">Оберіть книгу</span>
+            <kbd id="kbdOpenBooks" class="picker-btn-kbd">G</kbd>
+            <span class="picker-caret" aria-hidden="true"><svg class="ui-svg" viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg></span>
+          </button>
+          <button id="nextChapterBtn" class="btn-ch-step" type="button" title="Наступний розділ" data-i18n-title="nav.nextChapter"><svg class="ui-svg" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3.5L10.5 8 6 12.5"/></svg></button>
+        </div>
+        <div id="verseFontQuickGroup" class="verse-font-quick-group">
+          <span class="verse-font-quick-label" data-i18n="nav.fontLabel">Шрифт</span>
+          <div class="verse-font-quick-btns">
+            <button id="verseFontDecBtn" class="btn-verse-font" type="button" title="Зменшити шрифт списку віршів" aria-label="Зменшити шрифт списку віршів" data-i18n-title="nav.fontDecTitle" data-i18n-aria="nav.fontDecTitle"><svg class="ui-svg" viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" aria-hidden="true"><path d="M3.5 8h9"/></svg></button>
+            <button id="verseFontIncBtn" class="btn-verse-font" type="button" title="Збільшити шрифт списку віршів" aria-label="Збільшити шрифт списку віршів" data-i18n-title="nav.fontIncTitle" data-i18n-aria="nav.fontIncTitle"><svg class="ui-svg" viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" aria-hidden="true"><path d="M8 3.5v9M3.5 8h9"/></svg></button>
+          </div>
+        </div>
+        <span id="versesMetaBadge" class="verses-meta-badge"></span>
+      </div>
+
+      <div class="verses-wrap">
+        <div id="versesList" class="verses-list"></div>
+      </div>
+    </section>
+
+    <div id="workspaceSplitter" class="workspace-splitter" role="separator" aria-orientation="vertical" title="Перетягніть для зміни ширини (подвійний клік — скинути)" data-i18n-title="layout.splitterTitle"></div>
+
+    <!-- RIGHT COLUMN: MONITORS, CONTROLS, TABS -->
+    <section class="control-pane">
+      <!-- PREVIEW & LIVE MONITORS -->
+      <div class="monitors-grid">
+        <div class="monitor-card">
+          <div class="monitor-label">
+            <span class="badge badge-preview" data-i18n="monitor.preview">ПРЕВ’Ю</span>
+            <span id="previewRefLabel" class="monitor-ref">—</span>
+            <span id="previewNote" class="preview-note hidden"></span>
+          </div>
+          <div class="monitor-screen-frame">
+            <div class="slide-stage mini-stage" id="previewStage">
+              <div class="slide-bg-image" id="previewBgImage"></div>
+              <div class="slide-dim-layer" id="previewDimLayer"></div>
+              <div class="slide-content align-center ref-bottom-right" id="previewContent">
+                <div class="slide-verse-wrap" id="previewVerseWrap">
+                  <div class="slide-verse-text" id="previewVerseText"></div>
+                </div>
+                <div class="slide-reference-bar" id="previewRefBar">
+                  <span class="slide-reference" id="previewReference"></span>
+                  <span class="slide-translation" id="previewTranslation"></span>
+                </div>
+              </div>
+              <div class="mini-empty-overlay" id="previewEmptyOverlay" data-i18n="monitor.previewEmpty">Оберіть вірш для прев’ю</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="monitor-card">
+          <div class="monitor-label">
+            <span class="badge badge-live" id="liveBadge" data-i18n="monitor.live">В ЕФІРІ</span>
+            <span id="liveRefLabel" class="monitor-ref">—</span>
+            <span id="liveStateTag" class="live-state-tag hidden"></span>
+          </div>
+          <div class="monitor-screen-frame live-frame">
+            <div class="slide-stage mini-stage" id="liveStage">
+              <div class="slide-bg-image" id="liveBgImage"></div>
+              <div class="slide-dim-layer" id="liveDimLayer"></div>
+              <div class="slide-content align-center ref-bottom-right" id="liveContent">
+                <div class="slide-verse-wrap" id="liveVerseWrap">
+                  <div class="slide-verse-text" id="liveVerseText"></div>
+                </div>
+                <div class="slide-reference-bar" id="liveRefBar">
+                  <span class="slide-reference" id="liveReference"></span>
+                  <span class="slide-translation" id="liveTranslation"></span>
+                </div>
+              </div>
+              <div class="slide-blackout" id="liveBlackout"></div>
+              <div class="mini-empty-overlay" id="liveEmptyOverlay" data-i18n="monitor.liveEmpty">Екран порожній</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- AIR CONTROLS -->
+      <div class="air-controls">
+        <div class="air-group-main">
+          <button id="sendLiveBtn" class="btn btn-live btn-lg" type="button">
+            <span data-i18n="air.sendLive">На екран</span> <kbd id="kbdSendLive">Enter</kbd>
+          </button>
+          <div class="air-step-group">
+            <button id="prevVerseBtn" class="btn btn-secondary btn-air-step" type="button" title="Попередній вірш (↑)" aria-label="Попередній вірш"><svg class="ui-svg" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 12.5V3.5M4 7.5L8 3.5l4 4"/></svg></button>
+            <button id="nextVerseBtn" class="btn btn-secondary btn-air-step" type="button" title="Наступний вірш (↓)" aria-label="Наступний вірш"><svg class="ui-svg" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3.5v9M4 8.5L8 12.5l4-4"/></svg></button>
+          </div>
+        </div>
+        <div class="air-group-screen">
+          <button id="toggleBlackBtn" class="btn btn-toggle" type="button" title="Чорний екран" data-i18n-title="air.blackTitle">
+            <span data-i18n="air.black">Чорний екран</span> <kbd id="kbdToggleBlack">B</kbd>
+          </button>
+          <button id="toggleClearBtn" class="btn btn-toggle" type="button" title="Приховати текст, залишити фон" data-i18n-title="air.clearTitle">
+            <span data-i18n="air.clear">Лише фон</span> <kbd id="kbdToggleClear">C</kbd>
+          </button>
+        </div>
+      </div>
+
+      <!-- BOTTOM TABS -->
+      <div class="tabs-panel">
+        <div class="tabs-bar">
+          <button class="tab-btn active" data-tab="history" type="button">
+            <span data-i18n="tabs.history">Історія</span> <span class="tab-count" id="historyCount">0</span>
+          </button>
+          <button class="tab-btn" data-tab="appearance" type="button" data-i18n="tabs.appearance">
+            Оформлення
+          </button>
+          <button class="tab-btn" data-tab="projector" type="button" data-i18n="tabs.projector">
+            Проєктор
+          </button>
+        </div>
+
+        <div class="tabs-body">
+          <!-- HISTORY TAB -->
+          <div class="tab-content active" id="tab-history">
+            <div id="historyToolbar" class="list-toolbar hidden">
+              <div class="list-toolbar-actions">
+                <button id="unpinAllBtn" class="btn btn-ghost btn-xs hidden" type="button" data-i18n="history.unpinAll">Відкріпити всі</button>
+                <button id="clearHistoryBtn" class="btn btn-ghost btn-xs hidden" type="button" data-i18n="history.clear">Очистити</button>
+              </div>
+            </div>
+            <div id="historyList" class="item-list"></div>
+          </div>
+
+          <!-- APPEARANCE TAB -->
+          <div class="tab-content" id="tab-appearance">
+            <div class="appearance-grid">
+              <div class="setting-group setting-group-wide">
+                <div class="setting-label" data-i18n="app.themeBg">Тема фону</div>
+                <div id="themePresetsRow" class="presets-row"></div>
+              </div>
+
+              <div class="setting-group">
+                <div class="setting-label" data-i18n="app.bgImage">Локальна статична картинка фону</div>
+                <div class="bg-upload-row">
+                  <button id="uploadBgBtn" class="btn btn-secondary btn-sm" type="button" data-i18n="app.chooseImage">Вибрати картинку…</button>
+                  <button id="removeBgBtn" class="btn btn-ghost btn-sm hidden" type="button" data-i18n="app.removeImage">Прибрати</button>
+                  <span id="bgFileName" class="muted small-text">Не вибрано</span>
+                  <input id="uploadBgInput" type="file" accept="image/*" hidden>
+                </div>
+              </div>
+
+              <div class="setting-group">
+                <div class="setting-label">
+                  <span data-i18n="app.dim">Затемнення фону:</span> <strong id="dimValueLabel">55%</strong>
+                </div>
+                <input id="dimSlider" type="range" min="0" max="90" step="1" value="55">
+              </div>
+
+              <div class="setting-group">
+                <div class="setting-label">
+                  <span data-i18n="app.fontScale">Масштаб тексту:</span> <strong id="fontScaleValueLabel">100%</strong>
+                </div>
+                <input id="fontScaleSlider" type="range" min="50" max="180" step="5" value="100">
+              </div>
+
+              <div class="setting-group">
+                <div class="setting-label" data-i18n="app.font">Шрифт</div>
+                <select id="fontFamilySelect" class="settings-select appearance-select" aria-label="Шрифт слайду" data-i18n-aria="app.font">
+                  <optgroup label="Без засічок" data-i18n-label="app.fontGroupSans">
+                    <option value="sans" selected data-i18n="app.fontSans">Segoe UI (Стандарт)</option>
+                    <option value="verdana" data-i18n="app.fontVerdana">Verdana (Широкий)</option>
+                    <option value="calibri" data-i18n="app.fontCalibri">Calibri (М’який)</option>
+                  </optgroup>
+                  <optgroup label="Із засічками" data-i18n-label="app.fontGroupSerif">
+                    <option value="serif" data-i18n="app.fontSerif">Georgia (Із засічками)</option>
+                  </optgroup>
+                </select>
+              </div>
+
+              <div class="setting-group">
+                <div class="setting-label" data-i18n="app.weight">Жирність тексту</div>
+                <div class="segmented">
+                  <button class="seg-btn" data-weight="400" type="button" data-i18n="app.weight400">Звичайний</button>
+                  <button class="seg-btn active" data-weight="600" type="button" data-i18n="app.weight600">Напівжирний</button>
+                  <button class="seg-btn" data-weight="700" type="button" data-i18n="app.weight700">Жирний</button>
+                </div>
+              </div>
+
+              <div class="setting-group">
+                <div class="setting-label" data-i18n="app.align">Вирівнювання тексту</div>
+                <div class="segmented">
+                  <button class="seg-btn active" data-align="center" type="button" data-i18n="app.alignCenter">По центру</button>
+                  <button class="seg-btn" data-align="left" type="button" data-i18n="app.alignLeft">Ліворуч</button>
+                </div>
+              </div>
+            </div>
+
+            <details class="appearance-advanced">
+              <summary class="appearance-advanced-summary"><svg class="ui-svg advanced-chevron-svg" viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3.5L10.5 8 6 12.5"/></svg><span data-i18n="app.advanced">Детальніше</span></summary>
+              <div class="appearance-grid appearance-advanced-body">
+                <div class="setting-group">
+                  <div class="setting-label" data-i18n="app.colors">Кольори тексту</div>
+                  <div class="color-pickers-row">
+                    <label class="color-chip">
+                      <input id="textColorInput" type="color" value="#f8fafc">
+                      <span data-i18n="app.colorVerse">Текст вірша</span>
+                    </label>
+                    <label class="color-chip">
+                      <input id="refColorInput" type="color" value="#93c5fd">
+                      <span data-i18n="app.colorRef">Посилання</span>
+                    </label>
+                  </div>
+                </div>
+
+                <div class="setting-group">
+                  <div class="setting-label">
+                    <span data-i18n="app.refScale">Масштаб посилання (місця):</span> <strong id="refScaleValueLabel">100%</strong>
+                  </div>
+                  <input id="refScaleSlider" type="range" min="60" max="180" step="5" value="100">
+                </div>
+
+                <div class="setting-group">
+                  <div class="setting-label" data-i18n="app.lineHeight">Міжрядковий інтервал</div>
+                  <div class="segmented">
+                    <button class="seg-btn" data-lh="1.18" type="button" data-i18n="app.lhTight">Щільний</button>
+                    <button class="seg-btn active" data-lh="1.32" type="button" data-i18n="app.lhStandard">Стандарт</button>
+                    <button class="seg-btn" data-lh="1.5" type="button" data-i18n="app.lhSpacious">Просторий</button>
+                  </div>
+                </div>
+
+                <div class="setting-group">
+                  <div class="setting-label" data-i18n="app.padding">Відступи від країв</div>
+                  <div class="segmented">
+                    <button class="seg-btn" data-pad="4" type="button" data-i18n="app.padNarrow">Вузькі</button>
+                    <button class="seg-btn active" data-pad="7" type="button" data-i18n="app.padStandard">Стандарт</button>
+                    <button class="seg-btn" data-pad="11" type="button" data-i18n="app.padWide">Широкі</button>
+                  </div>
+                </div>
+
+                <div class="setting-group">
+                  <div class="setting-label" data-i18n="app.refPos">Розташування посилання</div>
+                  <div class="segmented">
+                    <button class="seg-btn active" data-refpos="bottom-right" type="button" data-i18n="app.refBottomRight">Знизу справа</button>
+                    <button class="seg-btn" data-refpos="bottom-center" type="button" data-i18n="app.refBottomCenter">Знизу по центру</button>
+                    <button class="seg-btn" data-refpos="top" type="button" data-i18n="app.refTop">Зверху</button>
+                  </div>
+                </div>
+
+                <div class="setting-group">
+                  <div class="setting-label" data-i18n="app.translationLabel">Підпис перекладу</div>
+                  <label class="toggle-chip">
+                    <input id="showTranslationToggle" type="checkbox" checked>
+                    <span data-i18n="app.showTranslation">Показувати переклад у дужках</span>
+                  </label>
+                </div>
+
+                <div class="setting-group">
+                  <div class="setting-label" data-i18n="app.secondaryScale">Масштаб 2-го тексту</div>
+                  <div class="segmented">
+                    <button class="seg-btn" data-sec-scale="0.75" type="button">75%</button>
+                    <button class="seg-btn" data-sec-scale="0.85" type="button">85%</button>
+                    <button class="seg-btn" data-sec-scale="0.95" type="button">95%</button>
+                    <button class="seg-btn active" data-sec-scale="1" type="button">100%</button>
+                  </div>
+                </div>
+
+                <div class="setting-group">
+                  <div class="setting-label" data-i18n="app.secondaryStyle">Стиль 2-го тексту</div>
+                  <div class="segmented">
+                    <button class="seg-btn active" data-sec-style="dim" type="button" data-i18n="app.secStyleDim">Приглушений</button>
+                    <button class="seg-btn" data-sec-style="warm" type="button" data-i18n="app.secStyleWarm">Теплий</button>
+                    <button class="seg-btn" data-sec-style="italic" type="button" data-i18n="app.secStyleItalic">Курсив</button>
+                    <button class="seg-btn" data-sec-style="same" type="button" data-i18n="app.secStyleSame">Однаковий</button>
+                  </div>
+                </div>
+
+                <div class="setting-group setting-group-wide">
+                  <div class="setting-label" data-i18n="app.dualRefMode">Місце Писання (2 переклади)</div>
+                  <div class="segmented">
+                    <button class="seg-btn" data-dual-ref-mode="under-each" type="button" data-i18n="app.dualRefUnderEach">Під кожним</button>
+                    <button class="seg-btn" data-dual-ref-mode="bottom-combined" type="button" data-i18n="app.dualRefBottom">Внизу разом</button>
+                    <button class="seg-btn active" data-dual-ref-mode="smart" type="button" data-i18n="app.dualRefSmart">Одне + (переклад)</button>
+                  </div>
+                </div>
+              </div>
+            </details>
+
+            <div class="appearance-footer">
+              <button id="resetAppearanceBtn" class="btn btn-ghost btn-xs" type="button"><svg class="ui-svg" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7.5A5 5 0 1 1 4.5 11.2"/><path d="M3 3.5v4h4"/></svg><span data-i18n="app.resetAppearance">Скинути оформлення</span></button>
+            </div>
+          </div>
+
+          <!-- PROJECTOR TAB -->
+          <div class="tab-content" id="tab-projector">
+            <div class="settings-card">
+              <div class="settings-card-row">
+                <div class="settings-row-info">
+                  <div class="settings-row-label" data-i18n="proj.windowLabel">Вікно проєктора</div>
+                  <div id="projectorTabStatus" class="settings-row-desc">Не відкрито</div>
+                </div>
+                <div class="settings-actions-row">
+                  <button id="tabOpenProjectorBtn" class="btn btn-primary btn-xs" type="button"><span data-i18n="proj.openBtn">Відкрити</span><svg class="ui-svg" viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 3.5h6v6M12.5 3.5L5 11"/></svg></button>
+                  <button id="closeProjectorBtn" class="btn btn-secondary btn-xs hidden" type="button" data-i18n="proj.closeBtn">Закрити</button>
+                </div>
+              </div>
+
+              <div class="settings-card-row">
+                <div class="settings-row-info">
+                  <div class="settings-row-label" data-i18n="proj.transition">Анімація переходу</div>
+                  <div class="settings-row-desc" data-i18n="proj.transitionDesc">Плавність зміни тексту на екрані.</div>
+                </div>
+                <div class="segmented">
+                  <button class="seg-btn" data-transition="0" type="button" data-i18n="proj.trans0">Миттєво</button>
+                  <button class="seg-btn" data-transition="150" type="button" data-i18n="proj.trans150">Швидко</button>
+                  <button class="seg-btn active" data-transition="240" type="button" data-i18n="proj.trans240">Плавно</button>
+                </div>
+              </div>
+
+              <div id="projectorScreenRow" class="settings-card-row hidden">
+                <div class="settings-row-info">
+                  <div class="settings-row-label" data-i18n="proj.screenLabel">Монітор для проєктора</div>
+                  <div class="settings-row-desc" data-i18n="proj.screenDesc">Оберіть дисплей для автоматичного повноекранного виводу.</div>
+                </div>
+                <div class="desktop-screen-controls">
+                  <select id="projectorScreenSelect" class="settings-select"></select>
+                  <button id="refreshScreensBtn" class="btn btn-secondary btn-xs" type="button" title="Оновити список екранів" data-i18n-title="proj.refreshScreens"><svg class="ui-svg refresh-svg" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.4-3.5L13 6"/><path d="M13 2.5V6H9.5"/></svg></button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- BOOK & CHAPTER PICKER POPUP -->
+  <div id="bookPickerOverlay" class="book-picker-overlay hidden" role="dialog" aria-modal="true" aria-label="Вибір книги та розділу" data-i18n-aria="picker.dialogAria">
+    <div id="bookPickerModal" class="book-picker-modal" data-picker-view="tiles">
+      <div class="book-picker-topbar">
+        <div class="book-picker-topbar-left">
+          <div id="bookPickerFilterPill" class="book-picker-filter-pill hidden">
+            <span class="book-picker-filter-icon" aria-hidden="true">
+              <svg class="ui-svg" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            </span>
+            <span id="bookPickerFilterText" class="book-picker-filter-text"></span>
+            <button id="bookPickerFilterClear" class="book-picker-filter-clear" type="button" title="Очистити фільтр" data-i18n-title="picker.filterClear">
+              <svg class="ui-svg" viewBox="0 0 16 16" width="10" height="10" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+            </button>
+          </div>
+          <div id="bookPickerFilterHint" class="book-picker-filter-hint">
+            <svg class="ui-svg" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            <span data-i18n="picker.filterHint">Почніть друкувати назву книги…</span>
+          </div>
+        </div>
+        <div class="book-picker-topbar-right">
+          <div id="bookPickerViewSwitch" class="book-picker-view-switch" role="group" aria-label="Вид списку книг">
+            <button type="button" class="book-picker-view-btn active" data-picker-view-btn="tiles" title="Сітка">
+              <svg class="ui-svg" viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="2" width="4.8" height="4.8" rx="1"/><rect x="9.2" y="2" width="4.8" height="4.8" rx="1"/><rect x="2" y="9.2" width="4.8" height="4.8" rx="1"/><rect x="9.2" y="9.2" width="4.8" height="4.8" rx="1"/></svg>
+              <span data-i18n="picker.viewTiles">Сітка</span>
+            </button>
+            <button type="button" class="book-picker-view-btn" data-picker-view-btn="list" title="Список">
+              <svg class="ui-svg" viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M2.5 4h11M2.5 8h11M2.5 12h11"/></svg>
+              <span data-i18n="picker.viewList">Список</span>
+            </button>
+          </div>
+          <button id="closeBookPickerBtn" class="book-picker-close" type="button" aria-label="Закрити вікно вибору книг" title="Закрити (Esc)" data-i18n-aria="picker.closeAria" data-i18n-title="picker.closeTitle">
+            <svg class="ui-svg" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+          </button>
+        </div>
+      </div>
+      <div class="book-picker-body">
+        <div class="book-picker-section book-picker-ot">
+          <div class="book-picker-col-header" data-i18n="picker.ot">Старий Завіт</div>
+          <div id="otBooksGrid" class="book-picker-two-col"></div>
+        </div>
+        <div class="book-picker-section book-picker-nt">
+          <div class="book-picker-col-header" data-i18n="picker.nt">Новий Завіт</div>
+          <div id="ntBooksGrid" class="book-picker-two-col"></div>
+        </div>
+      </div>
+      <div id="bookPickerInlineChapters" class="book-picker-inline-chapters hidden"></div>
+    </div>
+    <div id="chaptersFlyout" class="chapters-flyout hidden"></div>
+  </div>
+
+  <!-- SETTINGS MODAL -->
+  <div id="settingsOverlay" class="settings-overlay hidden" role="dialog" aria-modal="true" aria-label="Налаштування" data-i18n-aria="settings.title">
+    <div id="settingsModal" class="settings-modal">
+      <aside class="settings-sidebar">
+        <div class="settings-sidebar-title" data-i18n="settings.title">Налаштування</div>
+        <button class="settings-nav-btn active" data-settings-tab="general" type="button" data-i18n="settings.tabGeneral">Загальні</button>
+        <button class="settings-nav-btn" data-settings-tab="translations" type="button" data-i18n="settings.tabTranslations">Переклади</button>
+        <button class="settings-nav-btn" data-settings-tab="shortcuts" type="button" data-i18n="settings.tabShortcuts">Гарячі клавіші</button>
+        <div class="settings-sidebar-sep" aria-hidden="true"></div>
+        <button class="settings-nav-btn settings-nav-help" data-settings-tab="help" type="button">
+          <span class="settings-nav-help-icon" aria-hidden="true">?</span>
+          <span data-i18n="settings.tabHelp">Довідка</span>
+        </button>
+      </aside>
+
+      <button id="closeSettingsBtn" class="settings-close-circle" type="button" aria-label="Закрити" title="Закрити (Esc)" data-i18n-aria="settings.closeAria" data-i18n-title="settings.closeTitle"><svg class="ui-svg" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
+
+      <div class="settings-main">
+        <!-- GENERAL TAB -->
+        <div class="settings-pane active" id="settings-tab-general">
+          <div class="settings-group">
+            <div class="settings-group-heading" data-i18n="settings.uiGroup">Інтерфейс</div>
+            <div class="settings-card">
+              <div class="settings-card-row">
+                <div class="settings-row-info">
+                  <div class="settings-row-label" data-i18n="settings.uiLang">Мова інтерфейсу</div>
+                </div>
+                <div class="ui-theme-pair">
+                  <button class="ui-theme-chip active" data-ui-lang="uk" type="button">UA</button>
+                  <button class="ui-theme-chip" data-ui-lang="en" type="button">ENG</button>
+                </div>
+              </div>
+
+              <div class="settings-card-row">
+                <div class="settings-row-info">
+                  <div class="settings-row-label" data-i18n="settings.uiTheme">Тема інтерфейсу</div>
+                </div>
+                <div class="ui-theme-groups">
+                  <div class="ui-theme-pair">
+                    <button class="ui-theme-chip" data-ui-theme="dark-midnight" type="button">
+                      <span class="ui-theme-swatch" style="background:#0b0f19;box-shadow:inset 0 0 0 3px #3b82f6"></span>
+                      <span data-i18n="settings.themeDarkMidnight">Ніч</span>
+                    </button>
+                    <button class="ui-theme-chip active" data-ui-theme="dark-graphite" type="button">
+                      <span class="ui-theme-swatch" style="background:#141416;box-shadow:inset 0 0 0 3px #a1a1aa"></span>
+                      <span data-i18n="settings.themeDarkGraphite">Графіт</span>
+                    </button>
+                  </div>
+                  <div class="ui-theme-divider" aria-hidden="true"></div>
+                  <div class="ui-theme-pair">
+                    <button class="ui-theme-chip" data-ui-theme="light-day" type="button">
+                      <span class="ui-theme-swatch" style="background:#f8fafc;box-shadow:inset 0 0 0 3px #2563eb"></span>
+                      <span data-i18n="settings.themeLightDay">Денна</span>
+                    </button>
+                    <button class="ui-theme-chip" data-ui-theme="light-warm" type="button">
+                      <span class="ui-theme-swatch" style="background:#f7f3ea;box-shadow:inset 0 0 0 3px #b45309"></span>
+                      <span data-i18n="settings.themeLightWarm">Папір</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="settings-card-row">
+                <div class="settings-row-info">
+                  <div class="settings-row-label" data-i18n="settings.layout">Компоновка пульта</div>
+                </div>
+                <div class="segmented">
+                  <button class="seg-btn active" data-layout="standard" type="button" data-i18n="settings.layoutStandard">Стандартна</button>
+                  <button class="seg-btn" data-layout="wide-monitors" type="button" data-i18n="settings.layoutWide">Широкі монітори</button>
+                </div>
+              </div>
+
+              <div class="settings-card-row">
+                <div class="settings-row-info">
+                  <div class="settings-row-label" data-i18n="settings.bookPickerView">Вигляд вікна книг</div>
+                  <div class="settings-row-desc" data-i18n="settings.bookPickerViewDesc">Сітка або список книг за замовчуванням при відкритті.</div>
+                </div>
+                <div class="segmented">
+                  <button class="seg-btn active" data-book-picker-view="tiles" type="button" data-i18n="picker.viewTiles">Сітка</button>
+                  <button class="seg-btn" data-book-picker-view="list" type="button" data-i18n="picker.viewList">Список</button>
+                </div>
+              </div>
+
+              <div class="settings-card-row settings-card-row-stack">
+                <div class="settings-row-head">
+                  <div class="settings-row-info">
+                    <div class="settings-row-label" data-i18n="settings.verseFontSize">Розмір списку віршів</div>
+                  </div>
+                  <div class="inline-range-control">
+                    <input id="verseFontSizeSlider" type="range" min="12" max="24" step="1" value="14">
+                    <strong id="verseFontSizeLabel" class="inline-range-val">14px</strong>
+                  </div>
+                </div>
+                <label class="settings-checkbox-row">
+                  <input id="showVerseFontButtonsToggle" type="checkbox" checked>
+                  <span class="settings-checkbox-box" aria-hidden="true"></span>
+                  <span class="settings-checkbox-label" data-i18n="settings.verseFontQuick">Показувати кнопки швидкої зміни (− / +) над списком віршів</span>
+                </label>
+              </div>
+
+              <div class="settings-card-row">
+                <div class="settings-row-info">
+                  <div class="settings-row-label" data-i18n="settings.uiZoom">Масштаб інтерфейсу</div>
+                </div>
+                <div class="segmented">
+                  <button class="seg-btn" data-uizoom="0.9" type="button">90%</button>
+                  <button class="seg-btn" data-uizoom="1" type="button">100%</button>
+                  <button class="seg-btn active" data-uizoom="1.1" type="button">110%</button>
+                  <button class="seg-btn" data-uizoom="1.25" type="button">125%</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="settings-group">
+            <div class="settings-group-heading" data-i18n="settings.dataGroup">Дані</div>
+            <div class="settings-card">
+              <div class="settings-card-row">
+                <div class="settings-row-info">
+                  <div class="settings-row-label" data-i18n="settings.backup">Резервна копія</div>
+                  <div class="settings-row-desc" data-i18n="settings.backupDesc">Зберегти або відновити налаштування та закріплені вірші.</div>
+                </div>
+                <div class="settings-actions-row">
+                  <button id="exportConfigBtn" class="btn btn-secondary btn-xs" type="button"><svg class="ui-svg" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.5v7.5M5 7l3 3 3-3M3 12.5h10"/></svg><span data-i18n="settings.export">Експорт</span></button>
+                  <button id="importConfigBtn" class="btn btn-secondary btn-xs" type="button"><svg class="ui-svg" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 10V2.5M5 5.5L8 2.5l3 3M3 12.5h10"/></svg><span data-i18n="settings.import">Імпорт</span></button>
+                  <input id="importConfigInput" type="file" accept=".json,application/json" hidden>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- TRANSLATIONS TAB -->
+        <div class="settings-pane" id="settings-tab-translations">
+          <div class="settings-group">
+            <div class="settings-group-head-row">
+              <div>
+                <div class="settings-group-heading" style="margin-bottom:2px;" data-i18n="settings.translationsTitle">Переклади Біблії</div>
+                <div class="settings-row-desc" data-i18n="settings.translationsDesc">Налаштуйте підпис перекладу на слайді (у дужках) та видимість у верхньому списку.</div>
+              </div>
+              <div class="settings-actions-row">
+                <button id="openBiblesFolderBtn" class="btn btn-ghost btn-xs" type="button" title="Відкрити папку з файлами перекладів" data-i18n-title="settings.openFolderTitle">
+                  <svg class="ui-svg" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 4.5A1.5 1.5 0 0 1 3.5 3h3l1.3 1.5h4.7A1.5 1.5 0 0 1 14 6v6a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 12z"/></svg>
+                  <span data-i18n="settings.openFolder">Папка</span>
+                </button>
+                <button id="rescanModulesBtn" class="btn btn-ghost btn-xs" type="button" title="Перевірити нові файли у папці перекладів" data-i18n-title="settings.rescanTitle">
+                  <svg class="ui-svg" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7.5A5 5 0 1 1 4.5 11.2"/><path d="M3 3.5v4h4"/></svg>
+                  <span data-i18n="settings.rescan">Оновити</span>
+                </button>
+                <button id="importModuleBtn" class="btn btn-primary btn-xs" type="button" title="Додати переклади з файлу або онлайн-каталогу" data-i18n-title="settings.addModuleTitle">
+                  <svg class="ui-svg" viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" aria-hidden="true"><path d="M8 3.5v9M3.5 8h9"/></svg><span data-i18n="settings.addModule">Додати переклад</span>
+                </button>
+              </div>
+            </div>
+            <div class="settings-card" style="margin-top:10px;">
+              <div id="modulesManageList" class="modules-manage-list"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- SHORTCUTS TAB -->
+        <div class="settings-pane" id="settings-tab-shortcuts">
+          <div class="settings-group">
+            <div class="settings-group-head-row">
+              <div class="settings-group-heading" style="margin-bottom:0;" data-i18n="settings.hotkeysGroup">Призначення клавіш</div>
+              <button id="resetHotkeysBtn" class="btn btn-ghost btn-xs" type="button"><svg class="ui-svg" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7.5A5 5 0 1 1 4.5 11.2"/><path d="M3 3.5v4h4"/></svg><span data-i18n="settings.resetHotkeys">Скинути клавіші</span></button>
+            </div>
+            <div class="settings-card" style="margin-top:8px;">
+              <div id="arrowModeRow" class="settings-card-row compact-row arrow-mode-row">
+                <div class="settings-row-info">
+                  <div class="settings-row-label" data-i18n="settings.arrowMode">Режим стрілок</div>
+                  <div class="settings-row-desc" data-i18n="settings.arrowModeDesc">Клавіші перемикання попереднього та наступного вірша.</div>
+                </div>
+                <div class="segmented">
+                  <button class="seg-btn active" data-arrow-mode="both" type="button" data-i18n="settings.arrowBoth">↑↓ і ←→</button>
+                  <button class="seg-btn" data-arrow-mode="vertical" type="button" data-i18n="settings.arrowVertical">Лише ↑↓</button>
+                  <button class="seg-btn" data-arrow-mode="horizontal" type="button" data-i18n="settings.arrowHorizontal">Лише ←→</button>
+                </div>
+              </div>
+              <div id="hotkeysConfigList" class="hotkeys-config-list"></div>
+            </div>
+          </div>
+
+          <div class="settings-group">
+            <div class="settings-group-heading" data-i18n="settings.systemGroup">Системні клавіші та миша</div>
+            <div class="settings-card">
+              <div class="settings-card-row compact-row">
+                <span class="settings-row-label" data-i18n="settings.sysRange">Вибрати кілька віршів (до 10)</span>
+                <kbd class="hotkey-static" data-i18n="settings.sysRangeKbd">Shift / Ctrl + клік</kbd>
+              </div>
+              <div class="settings-card-row compact-row">
+                <span class="settings-row-label" data-i18n="settings.sysCopy">Копіювати вірш із посиланням</span>
+                <kbd class="hotkey-static">Ctrl + C</kbd>
+              </div>
+              <div class="settings-card-row compact-row">
+                <span class="settings-row-label" data-i18n="settings.sysLive">Одразу на екран</span>
+                <kbd class="hotkey-static" data-i18n="settings.sysLiveKbd">2× клік</kbd>
+              </div>
+              <div class="settings-card-row compact-row">
+                <span class="settings-row-label" data-i18n="settings.sysCtx">Меню вірша / Історії</span>
+                <kbd class="hotkey-static" data-i18n="settings.sysCtxKbd">ПКМ</kbd>
+              </div>
+              <div class="settings-card-row compact-row">
+                <span class="settings-row-label" data-i18n="settings.sysEsc">Закрити попап / меню</span>
+                <kbd class="hotkey-static">Esc</kbd>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- HELP TAB -->
+        <div class="settings-pane" id="settings-tab-help">
+          <div class="help-tour-hero">
+            <div class="help-tour-info">
+              <div class="help-tour-title" data-i18n="help.tourTitle">Інтерактивне навчання</div>
+              <div class="help-tour-desc" data-i18n="help.tourDesc">Покроковий тур (12 кроків) за 1 хвилину покаже, як шукати вірші, виводити їх на екран і керувати проєктором. Поточний ефір не зміниться.</div>
+            </div>
+            <button id="startTourBtn" class="btn btn-primary btn-lg help-tour-btn" type="button"><svg class="ui-svg" viewBox="0 0 16 16" width="13" height="13" fill="currentColor" aria-hidden="true"><path d="M4.2 3.1a.7.7 0 0 1 1.06-.6l7.5 4.9a.7.7 0 0 1 0 1.2l-7.5 4.9a.7.7 0 0 1-1.06-.6z"/></svg><span data-i18n="help.startTourBtn">Почати навчання</span></button>
+          </div>
+
+          <div class="settings-group">
+            <div class="settings-group-heading" style="margin-bottom:2px;" data-i18n="help.searchHeading">Швидкий пошук місця Писання</div>
+            <div class="settings-row-desc" style="margin-bottom:8px;" data-i18n="help.searchSub">Клікніть по будь-якому прикладу, щоб одразу спробувати його в пошуку (ефір не зміниться).</div>
+            <div class="settings-card">
+              <div class="settings-card-row help-cheatsheet-row">
+                <div class="settings-row-info">
+                  <div class="settings-row-label" data-i18n="help.rowSimple">Без двокрапок і знаків</div>
+                  <div class="settings-row-desc" data-i18n="help.rowSimpleDesc">Пробіли, крапки або лише розділ (відкриє 1-й вірш).</div>
+                </div>
+                <div class="help-chips-row">
+                  <button type="button" class="help-example-chip" data-try-ref="ів 3 16">ів 3 16</button>
+                  <button type="button" class="help-example-chip" data-try-ref="Ів. 3.16">Ів. 3.16</button>
+                  <button type="button" class="help-example-chip" data-try-ref="іс 53">іс 53</button>
+                </div>
+              </div>
+
+              <div class="settings-card-row help-cheatsheet-row">
+                <div class="settings-row-info">
+                  <div class="settings-row-label" data-i18n="help.rowRange">Діапазон віршів</div>
+                  <div class="settings-row-desc" data-i18n="help.rowRangeDesc">Кілька віршів поспіль на одному слайді.</div>
+                </div>
+                <div class="help-chips-row">
+                  <button type="button" class="help-example-chip" data-try-ref="1кор 13 4-7">1кор 13 4-7</button>
+                  <button type="button" class="help-example-chip" data-try-ref="Ів 3:16-18">Ів 3:16-18</button>
+                </div>
+              </div>
+
+              <div class="settings-card-row help-cheatsheet-row">
+                <div class="settings-row-info">
+                  <div class="settings-row-label" data-i18n="help.rowLayout">Автовиправлення розкладки (EN → UK)</div>
+                  <div class="settings-row-desc" data-i18n="help.rowLayoutDesc">Забули перемкнути мову клавіатури — парсер сам виправить.</div>
+                </div>
+                <div class="help-chips-row">
+                  <button type="button" class="help-example-chip" data-try-ref="sd 3 16">sd 3 16</button>
+                  <button type="button" class="help-example-chip" data-try-ref=",en 1 1">,en 1 1</button>
+                  <button type="button" class="help-example-chip" data-try-ref="1rjh 13 4">1rjh 13 4</button>
+                </div>
+              </div>
+
+              <div class="settings-card-row help-cheatsheet-row">
+                <div class="settings-row-info">
+                  <div class="settings-row-label" data-i18n="help.rowTypos">Одруки та транслітерація</div>
+                  <div class="settings-row-desc" data-i18n="help.rowTyposDesc">Розуміє неточне написання назви книги та латиницю.</div>
+                </div>
+                <div class="help-chips-row">
+                  <button type="button" class="help-example-chip" data-try-ref="корентян 13 4">корентян 13 4</button>
+                  <button type="button" class="help-example-chip" data-try-ref="iv 3 16">iv 3 16</button>
+                  <button type="button" class="help-example-chip" data-try-ref="ps 22 1">ps 22 1</button>
+                </div>
+              </div>
+
+              <div class="settings-card-row help-cheatsheet-row">
+                <div class="settings-row-info">
+                  <div class="settings-row-label" data-i18n="help.rowMulti">Мови, римські цифри й нумерація</div>
+                  <div class="settings-row-desc" data-i18n="help.rowMultiDesc">Українська, російська, англійська, синодальна (4 Царств → 2 Царів).</div>
+                </div>
+                <div class="help-chips-row">
+                  <button type="button" class="help-example-chip" data-try-ref="ин 3 16">ин 3 16</button>
+                  <button type="button" class="help-example-chip" data-try-ref="4 цар 2 1">4 цар 2 1</button>
+                  <button type="button" class="help-example-chip" data-try-ref="John 3:16">John 3:16</button>
+                  <button type="button" class="help-example-chip" data-try-ref="I Кор 13 4">I Кор 13 4</button>
+                </div>
+              </div>
+
+              <div class="settings-card-row help-cheatsheet-row">
+                <div class="settings-row-info">
+                  <div class="settings-row-label" data-i18n="help.rowWords">Пошук за словами (+ розкладка)</div>
+                  <div class="settings-row-desc" data-i18n="help.rowWordsDesc">Знаходить вірші за фразою — навіть якщо введено не тією розкладкою.</div>
+                </div>
+                <div class="help-chips-row">
+                  <button type="button" class="help-example-chip" data-try-text="бо так полюбив">бо так полюбив</button>
+                  <button type="button" class="help-example-chip" data-try-text=",j nfr gjk.,bd">,j nfr gjk.,bd</button>
+                </div>
+              </div>
+
+              <div class="settings-card-row compact-row">
+                <span class="settings-row-label" data-i18n="help.workflowLabel">Потік без мишки</span>
+                <div class="help-workflow-row">
+                  <kbd id="helpSearchRefKbd" class="hotkey-static">F</kbd>
+                  <span class="help-workflow-text" data-i18n="help.workflowHint">— ввід місця → Enter (Прев’ю) → Enter (На екран)</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="settings-group">
+            <div class="settings-group-heading" data-i18n="settings.aboutGroup">Про програму</div>
+            <div class="settings-card">
+              <div class="settings-card-row about-card-row">
+                <div class="about-app-icon" aria-hidden="true"><svg class="ui-svg" viewBox="0 0 16 16" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" aria-hidden="true"><path d="M8 2.2v11.6M4.2 6h7.6"/></svg></div>
+                <div class="about-app-info">
+                  <div class="about-app-title-row">
+                    <span class="about-app-name" data-i18n="settings.aboutName">Bible Plus</span>
+                    <span class="version-badge">v0.2.1</span>
+                  </div>
+                  <div class="about-app-meta" data-i18n="settings.aboutMeta">2026 • Vibe-coded by Ruslan with Gemini AI</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ADD TRANSLATIONS MODAL -->
+  <div id="addTranslationsModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="addTrModalTitle">
+    <div class="modal-box add-tr-modal">
+      <div class="modal-header">
+        <div class="modal-header-left">
+          <h3 id="addTrModalTitle" data-i18n="addTr.title">Додати переклади</h3>
+          <div class="add-tr-tabs" role="tablist">
+            <button class="add-tr-tab active" type="button" data-add-tr-tab="local" role="tab" aria-selected="true" data-i18n="addTr.tabLocal">З файлу (Локально)</button>
+            <button class="add-tr-tab" type="button" data-add-tr-tab="online" role="tab" aria-selected="false" data-i18n="addTr.tabOnline">Каталог онлайн</button>
+          </div>
+        </div>
+        <button id="closeAddTrModalBtn" class="btn-icon" type="button" title="Закрити" data-i18n-title="modal.close" aria-label="Закрити"><svg class="ui-svg" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
+      </div>
+
+      <div class="modal-body add-tr-body">
+        <!-- LOCAL IMPORT PANE -->
+        <div class="add-tr-pane active" id="add-tr-pane-local">
+          <div id="addTrDropzone" class="add-tr-dropzone" tabindex="0">
+            <svg class="add-tr-drop-icon" viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 16V4M8 8l4-4 4 4"/>
+              <path d="M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/>
+            </svg>
+            <div class="add-tr-drop-title" data-i18n="addTr.dropTitle">Перетягніть файли сюди або натисніть для вибору</div>
+            <div class="add-tr-drop-sub" data-i18n="addTr.dropSub">Підтримуються: Zefania / OSIS / Beblia / OpenSong (.xml, .xmm), MyBible (.SQLite3) та .zip архіви</div>
+            <input id="addTrFileInput" type="file" accept=".xml,.xmm,.sqlite3,.SQLite3,.zip" multiple hidden>
+          </div>
+
+          <div id="addTrPreviewCard" class="add-tr-preview hidden">
+            <div class="add-tr-preview-head">
+              <div class="add-tr-preview-badges">
+                <span id="addTrFormatBadge" class="module-badge custom">Zefania XML</span>
+                <span id="addTrStatsText" class="add-tr-stats"></span>
+              </div>
+              <span id="addTrBatchCounter" class="add-tr-batch-counter hidden"></span>
+            </div>
+
+            <div id="addTrSkipWarn" class="add-tr-warn hidden"></div>
+
+            <div class="add-tr-sample-box">
+              <div id="addTrSampleRef" class="add-tr-sample-ref"></div>
+              <div id="addTrSampleText" class="add-tr-sample-text"></div>
+            </div>
+
+            <div class="add-tr-fields">
+              <label class="add-tr-field">
+                <span data-i18n="addTr.fieldName">Назва перекладу</span>
+                <input id="addTrNameInput" type="text" maxlength="120">
+              </label>
+              <label class="add-tr-field add-tr-field-sm">
+                <span data-i18n="addTr.fieldShort">Підпис на слайді</span>
+                <input id="addTrShortInput" type="text" maxlength="24">
+              </label>
+              <label class="add-tr-field add-tr-field-xs">
+                <span data-i18n="addTr.fieldLang">Мова</span>
+                <select id="addTrLangSelect">
+                  <option value="uk">Українська (uk)</option>
+                  <option value="ru">Російська (ru)</option>
+                  <option value="en">Англійська (en)</option>
+                  <option value="pl">Польська (pl)</option>
+                  <option value="de">Німецька (de)</option>
+                  <option value="other">Інша</option>
+                </select>
+              </label>
+            </div>
+
+            <div class="add-tr-checks">
+              <label class="add-tr-check">
+                <input id="addTrStripMarkupCheck" type="checkbox" checked>
+                <span data-i18n="addTr.stripMarkup">Прибрати теги Стронга та виноски</span>
+              </label>
+              <label class="add-tr-check">
+                <input id="addTrCanonicalCheck" type="checkbox" checked>
+                <span data-i18n="addTr.canonicalOnly">Лише 66 канонічних книг</span>
+              </label>
+            </div>
+
+            <div class="add-tr-preview-actions">
+              <button id="addTrCancelBtn" class="btn btn-ghost btn-sm" type="button" data-i18n="addTr.cancel">Скасувати</button>
+              <div class="add-tr-preview-actions-right">
+                <button id="addTrImportAllBtn" class="btn btn-secondary btn-sm hidden" type="button"></button>
+                <button id="addTrCommitBtn" class="btn btn-primary btn-sm" type="button" data-i18n="addTr.commit">Імпортувати</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="add-tr-local-footer">
+            <span class="add-tr-folder-hint" data-i18n="addTr.folderHint">Також можна просто скопіювати .xml або .SQLite3 у папку перекладів.</span>
+            <button id="addTrOpenFolderBtn" class="btn btn-ghost btn-xs" type="button" data-i18n="addTr.openFolder">Відкрити папку</button>
+          </div>
+        </div>
+
+        <!-- ONLINE CATALOG PANE -->
+        <div class="add-tr-pane" id="add-tr-pane-online">
+          <div class="add-tr-catalog-bar">
+            <select id="catalogLangFilter" class="add-tr-lang-filter" aria-label="Фільтр за мовою"></select>
+            <input id="catalogSearchInput" class="add-tr-search" type="search" placeholder="Пошук перекладу..." data-i18n-placeholder="addTr.catalogSearch">
+            <label class="catalog-installed-toggle">
+              <input id="catalogInstalledOnly" type="checkbox">
+              <span id="catalogInstalledLabel" data-i18n="addTr.installedOnly">Встановлені</span>
+            </label>
+            <button id="catalogRefreshBtn" class="btn btn-ghost btn-xs" type="button" title="Оновити список" data-i18n-title="settings.rescan">
+              <svg class="ui-svg" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7.5A5 5 0 1 1 4.5 11.2"/><path d="M3 3.5v4h4"/></svg>
+            </button>
+          </div>
+          <div id="catalogList" class="add-tr-catalog-list"></div>
+          <div class="add-tr-catalog-footer" data-i18n="addTr.catalogSource">Джерело: Bolls Bible (bolls.life) — переклади зберігаються локально у форматі Zefania XML.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- CONFIRMATION MODAL -->
+  <div id="confirmModal" class="modal-backdrop confirm-backdrop hidden" role="alertdialog" aria-modal="true" aria-labelledby="confirmModalTitle" aria-describedby="confirmModalMessage">
+    <div class="modal-box confirm-modal">
+      <div class="modal-header">
+        <h3 id="confirmModalTitle">Підтвердження</h3>
+        <button id="closeConfirmModalBtn" class="btn-icon" type="button" title="Закрити" data-i18n-title="modal.close" aria-label="Закрити"><svg class="ui-svg" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
+      </div>
+      <div id="confirmModalMessage" class="confirm-body"></div>
+      <div class="confirm-footer">
+        <button id="confirmModalCancelBtn" class="btn btn-ghost btn-sm" type="button" data-i18n="addTr.cancel">Скасувати</button>
+        <button id="confirmModalOkBtn" class="btn btn-danger btn-sm" type="button" data-i18n="confirm.deleteBtn">Видалити</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- EDIT TRANSLATION MODAL -->
+  <div id="editModModal" class="modal-backdrop sub-modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="editModModalTitle">
+    <div class="modal-box mod-edit-modal">
+      <div class="modal-header">
+        <h3 id="editModModalTitle" data-i18n="modEdit.title">Редагувати переклад</h3>
+        <button id="closeEditModBtn" class="btn-icon" type="button" title="Закрити" data-i18n-title="modal.close" aria-label="Закрити"><svg class="ui-svg" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
+      </div>
+      <div class="mod-edit-body">
+        <label class="add-tr-field">
+          <span data-i18n="addTr.fieldName">Назва перекладу</span>
+          <input id="editModNameInput" type="text" maxlength="120">
+        </label>
+        <div class="add-tr-fields">
+          <label class="add-tr-field">
+            <span data-i18n="addTr.fieldShort">Підпис на слайді</span>
+            <input id="editModShortInput" type="text" maxlength="24">
+          </label>
+          <label class="add-tr-field add-tr-field-sm">
+            <span data-i18n="addTr.fieldLang">Мова</span>
+            <select id="editModLangSelect">
+              <option value="uk">Українська (uk)</option>
+              <option value="ru">Російська (ru)</option>
+              <option value="en">Англійська (en)</option>
+              <option value="pl">Польська (pl)</option>
+              <option value="de">Німецька (de)</option>
+              <option value="other">Інша</option>
+            </select>
+          </label>
+        </div>
+      </div>
+      <div class="confirm-footer">
+        <button id="cancelEditModBtn" class="btn btn-ghost btn-sm" type="button" data-i18n="addTr.cancel">Скасувати</button>
+        <button id="saveEditModBtn" class="btn btn-primary btn-sm" type="button" data-i18n="modEdit.save">Зберегти</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- TRANSLATION INFO MODAL -->
+  <div id="infoModModal" class="modal-backdrop sub-modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="infoModModalTitle">
+    <div class="modal-box mod-info-modal">
+      <div class="modal-header">
+        <h3 id="infoModModalTitle" data-i18n="modInfo.title">Інформація про переклад</h3>
+        <button id="closeInfoModBtn" class="btn-icon" type="button" title="Закрити" data-i18n-title="modal.close" aria-label="Закрити"><svg class="ui-svg" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
+      </div>
+      <div id="infoModGrid" class="mod-info-grid"></div>
+      <div class="mod-info-footer">
+        <button id="infoModOpenFolderBtn" class="btn btn-ghost btn-sm" type="button" data-i18n="addTr.openFolder">Відкрити папку</button>
+        <button id="okInfoModBtn" class="btn btn-primary btn-sm" type="button" data-i18n="modal.close">Закрити</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- CUSTOM CONTEXT MENU -->
+  <div id="contextMenu" class="context-menu hidden" role="menu"></div>
+
+  <!-- INTERACTIVE ONBOARDING TOUR -->
+  <div id="tourOverlay" class="tour-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="tourTitle">
+    <div id="tourSpotlight" class="tour-spotlight" aria-hidden="true"></div>
+    <div id="tourPopover" class="tour-popover">
+      <div class="tour-popover-header">
+        <span id="tourStepBadge" class="tour-step-badge">Крок 1 з 12</span>
+        <button id="tourCloseBtn" class="tour-close-btn" type="button" aria-label="Закрити навчання" title="Закрити (Esc)" data-i18n-aria="tour.closeAria" data-i18n-title="tour.closeTitle"><svg class="ui-svg" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
+      </div>
+      <h3 id="tourTitle" class="tour-title"></h3>
+      <p id="tourBody" class="tour-body"></p>
+      <div id="tourDots" class="tour-dots" role="tablist"></div>
+      <div class="tour-popover-footer">
+        <button id="tourSkipBtn" class="btn btn-ghost btn-xs" type="button" data-i18n="tour.skip">Пропустити</button>
+        <div class="tour-nav-btns">
+          <button id="tourPrevBtn" class="btn btn-secondary btn-xs" type="button" data-i18n="tour.prev">← Назад</button>
+          <button id="tourNextBtn" class="btn btn-primary btn-xs" type="button">Далі →</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="toastContainer" class="toast-container"></div>
+
+  <!-- Scripts loaded via local server for full API & DevTools compatibility -->
+  <script src="js/booksMeta.js"></script>
+  <script src="js/referenceParser.js"></script>
+  <script src="js/bibleStore.js"></script>
+  <script src="js/syncChannel.js"></script>
+  <script src="js/i18n.js"></script>
+  <script src="js/tour.js"></script>
+  <script src="js/operator.js"></script>
+</body>
+</html>

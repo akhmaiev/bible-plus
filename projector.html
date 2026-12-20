@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Проєктор — Bible Plus</title>
+  <link rel="stylesheet" href="css/projector.css">
+</head>
+<body class="projector-body">
+  <div id="stage" class="slide-stage">
+    <div id="bgImageLayer" class="slide-bg-image"></div>
+    <div id="dimLayer" class="slide-dim-layer"></div>
+
+    <div id="contentLayer" class="slide-content align-center ref-bottom-right">
+      <div id="verseWrap" class="slide-verse-wrap">
+        <div id="verseText" class="slide-verse-text"></div>
+      </div>
+      <div id="referenceBar" class="slide-reference-bar">
+        <span id="referenceText" class="slide-reference"></span>
+        <span id="translationText" class="slide-translation"></span>
+      </div>
+    </div>
+
+    <div id="blackoutLayer" class="slide-blackout"></div>
+
+    <div id="fullscreenHint" class="fullscreen-hint" data-i18n-html="projector.fsHint">
+      Натисніть <kbd>F11</kbd> або двічі клікніть для повного екрана
+    </div>
+  </div>
+
+  <script src="js/syncChannel.js"></script>
+  <script src="js/i18n.js"></script>
+  <script src="js/projector.js"></script>
+</body>
+</html>

@@ -1,0 +1,20 @@
+# PyInstaller build artifacts and compiled EXE
+build/
+dist/
+*.spec
+
+# Local Bible test corpus (not part of source repo)
+переклади сергій/
+
+# Python caches & temporary files
+__pycache__/
+*.py[cod]
+*.tmp
+*.log
+
+# OS & editor files
+Thumbs.db
+desktop.ini
+.DS_Store
+.vscode/
+.idea/

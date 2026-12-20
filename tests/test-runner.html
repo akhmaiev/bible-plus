@@ -1,0 +1,509 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Тести парсера — Bible+</title>
+  <style>
+    body {
+      background: #0b0f19;
+      color: #f1f5f9;
+      font-family: "Segoe UI", system-ui, sans-serif;
+      padding: 28px;
+      line-height: 1.5;
+    }
+    h1 { font-size: 20px; margin-bottom: 6px; }
+    .summary {
+      padding: 12px 16px;
+      border-radius: 8px;
+      font-weight: 700;
+      margin: 14px 0 20px;
+      display: inline-block;
+    }
+    .summary.ok { background: rgba(16,185,129,0.18); border: 1px solid rgba(16,185,129,0.5); color: #6ee7b7; }
+    .summary.fail { background: rgba(239,68,68,0.18); border: 1px solid rgba(239,68,68,0.5); color: #fca5a5; }
+    .test-list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 6px; max-width: 760px; }
+    .test-item {
+      padding: 9px 12px;
+      border-radius: 6px;
+      background: #111827;
+      border: 1px solid rgba(148,163,184,0.18);
+      font-size: 13.5px;
+    }
+    .test-item.pass { border-left: 4px solid #10b981; }
+    .test-item.fail { border-left: 4px solid #ef4444; background: #2a1215; }
+    .err { color: #fca5a5; font-size: 12px; margin-top: 4px; font-family: Consolas, monospace; }
+  </style>
+</head>
+<body>
+  <h1>Автоматизовані тести парсера й пошуку — Bible+</h1>
+  <p style="color:#94a3b8;font-size:13px;margin:0;">Офлайн-запуск у браузері (не потребує Node.js чи інтернету).</p>
+  <div id="summary" class="summary">Виконання тестів…</div>
+  <ul id="results" class="test-list"></ul>
+
+  <script src="../js/booksMeta.js"></script>
+  <script src="./sample-uk.js"></script>
+  <script src="./sample-en.js"></script>
+  <script src="../js/referenceParser.js"></script>
+  <script src="../js/i18n.js"></script>
+  <script src="../js/tour.js"></script>
+  <script>
+    (function () {
+      var booksMeta = window.BibleApp.BOOKS_META;
+      var sampleUk = window.BibleApp.SAMPLE_UK_MODULE;
+      var bsbMod = (window.BibleApp.BUILTIN_MODULES || []).find(function (m) {
+        return m.id === 'bsb-full';
+      });
+      var Parser = window.BibleApp.ReferenceParser;
+      var resultsEl = document.getElementById('results');
+      var summaryEl = document.getElementById('summary');
+
+      var passed = 0;
+      var failed = 0;
+
+      function assertEqual(actual, expected, msg) {
+        if (actual !== expected) {
+          throw new Error((msg ? msg + ': ' : '') + 'очікувалось ' + JSON.stringify(expected) + ', отримано ' + JSON.stringify(actual));
+        }
+      }
+
+      function assertTrue(cond, msg) {
+        if (!cond) throw new Error(msg || 'Умова не виконалась');
+      }
+
+      function test(name, fn) {
+        var li = document.createElement('li');
+        try {
+          fn();
+          passed++;
+          li.className = 'test-item pass';
+          li.textContent = '✓ ' + name;
+        } catch (err) {
+          failed++;
+          li.className = 'test-item fail';
+          li.textContent = '✗ ' + name;
+          var d = document.createElement('div');
+          d.className = 'err';
+          d.textContent = err && err.message ? err.message : String(err);
+          li.appendChild(d);
+        }
+        resultsEl.appendChild(li);
+      }
+
+      test('Парсинг: "ів 3 16" -> Івана 3:16', function () {
+        var r = Parser.searchBible('ів 3 16', sampleUk, booksMeta);
+        assertEqual(r.type, 'reference');
+        assertEqual(r.available, true);
+        assertEqual(r.bookId, 'JHN');
+        assertEqual(r.chapter, 3);
+        assertEqual(r.verseStart, 16);
+        assertEqual(r.verseEnd, 16);
+        assertEqual(r.layoutFixed, false);
+        assertEqual(r.reference, 'Івана 3:16');
+      });
+
+      test('Парсинг: "Ів 3:16-18" -> діапазон 3 вірші', function () {
+        var r = Parser.searchBible('Ів 3:16-18', sampleUk, booksMeta);
+        assertEqual(r.type, 'reference');
+        assertEqual(r.available, true);
+        assertEqual(r.verses.length, 3);
+        assertEqual(r.reference, 'Івана 3:16–18');
+      });
+
+      test('Парсинг: "1Кор 13:4-7" -> 1 Коринтян 13:4–7', function () {
+        var r = Parser.searchBible('1Кор 13:4-7', sampleUk, booksMeta);
+        assertEqual(r.type, 'reference');
+        assertEqual(r.available, true);
+        assertEqual(r.bookId, '1CO');
+        assertEqual(r.verses.length, 4);
+        assertEqual(r.reference, '1 Коринтян 13:4–7');
+      });
+
+      test('Парсинг: "1кор 13 4" -> 1 Коринтян 13:4', function () {
+        var r = Parser.searchBible('1кор 13 4', sampleUk, booksMeta);
+        assertEqual(r.type, 'reference');
+        assertEqual(r.available, true);
+        assertEqual(r.verseStart, 4);
+        assertEqual(r.verseEnd, 4);
+      });
+
+      test('Парсинг: "Пс 22:1" -> Псалми 22:1 (Господь — то мій Пастир)', function () {
+        var r = Parser.searchBible('Пс 22:1', sampleUk, booksMeta);
+        assertEqual(r.type, 'reference');
+        assertEqual(r.available, true);
+        assertEqual(r.bookId, 'PSA');
+        assertTrue(r.text.indexOf('Пастир') !== -1, 'Текст має містити "Пастир"');
+      });
+
+      test('Парсинг: "Ів. 3.16" -> крапки як роздільники', function () {
+        var r = Parser.searchBible('Ів. 3.16', sampleUk, booksMeta);
+        assertEqual(r.type, 'reference');
+        assertEqual(r.available, true);
+        assertEqual(r.bookId, 'JHN');
+        assertEqual(r.chapter, 3);
+        assertEqual(r.verseStart, 16);
+      });
+
+      test('Парсинг: лише розділ "Іс 53" -> Ісаї 53:1', function () {
+        var r = Parser.searchBible('Іс 53', sampleUk, booksMeta);
+        assertEqual(r.type, 'reference');
+        assertEqual(r.available, true);
+        assertEqual(r.bookId, 'ISA');
+        assertEqual(r.chapter, 53);
+        assertEqual(r.verseStart, 1);
+      });
+
+      test('Автовиправлення розкладки: "sd 3 16" -> Івана 3:16', function () {
+        var r = Parser.searchBible('sd 3 16', sampleUk, booksMeta);
+        assertEqual(r.type, 'reference');
+        assertEqual(r.available, true);
+        assertEqual(r.layoutFixed, true);
+        assertEqual(r.reference, 'Івана 3:16');
+      });
+
+      test('Автовиправлення розкладки: "1rjh 13:4-7" -> 1 Коринтян 13:4–7', function () {
+        var r = Parser.searchBible('1rjh 13:4-7', sampleUk, booksMeta);
+        assertEqual(r.type, 'reference');
+        assertEqual(r.available, true);
+        assertEqual(r.layoutFixed, true);
+        assertEqual(r.bookId, '1CO');
+        assertEqual(r.reference, '1 Коринтян 13:4–7');
+      });
+
+      test('Автовиправлення розкладки для тексту: ",j nfr gjk.,bd" -> Івана 3:16', function () {
+        var r = Parser.searchBible(',j nfr gjk.,bd', sampleUk, booksMeta);
+        assertEqual(r.type, 'text');
+        assertEqual(r.layoutFixed, true);
+        assertTrue(r.results.length > 0, 'Очікується щонайменше 1 результат');
+        assertEqual(r.results[0].reference, 'Івана 3:16');
+      });
+
+      test('Повнотекстовий пошук: "бо так полюбив"', function () {
+        var r = Parser.searchBible('бо так полюбив', sampleUk, booksMeta);
+        assertEqual(r.type, 'text');
+        assertTrue(r.results.length > 0, 'Очікується щонайменше 1 результат');
+        assertEqual(r.results[0].reference, 'Івана 3:16');
+      });
+
+      test('Повнотекстовий пошук: "мій пастир"', function () {
+        var r = Parser.searchBible('мій пастир', sampleUk, booksMeta);
+        assertEqual(r.type, 'text');
+        assertTrue(r.results.length > 0, 'Очікується щонайменше 1 результат');
+        assertEqual(r.results[0].reference, 'Псалми 22:1');
+      });
+
+      test('Повнотекстовий пошук: "любов довготерпить"', function () {
+        var r = Parser.searchBible('любов довготерпить', sampleUk, booksMeta);
+        assertEqual(r.type, 'text');
+        assertTrue(r.results.length > 0, 'Очікується щонайменше 1 результат');
+        assertEqual(r.results[0].reference, '1 Коринтян 13:4');
+      });
+
+      test('Крок вірша: stepVerse (+1 та -1)', function () {
+        var cur = { bookId: 'JHN', bookName: 'Івана', chapter: 3, verseStart: 16, verseEnd: 16 };
+        var next = Parser.stepVerse(sampleUk, cur, 1);
+        assertTrue(!!next, 'Наступний вірш має існувати');
+        assertEqual(next.reference, 'Івана 3:17');
+        var prev = Parser.stepVerse(sampleUk, next, -1);
+        assertTrue(!!prev, 'Попередній вірш має існувати');
+        assertEqual(prev.reference, 'Івана 3:16');
+      });
+
+      test('Крок вірша: перехід через межу розділу (Івана 1:14 -> 3:1)', function () {
+        var cur = { bookId: 'JHN', bookName: 'Івана', chapter: 1, verseStart: 14, verseEnd: 14 };
+        var next = Parser.stepVerse(sampleUk, cur, 1);
+        assertTrue(!!next, 'Наступний вірш через межу розділу має існувати');
+        assertEqual(next.reference, 'Івана 3:1');
+      });
+
+      test('Російські скорочення: "ин 3 16" -> JHN 3:16', function () {
+        var r = Parser.parseReference('ин 3 16', booksMeta);
+        assertTrue(!!r, 'Посилання має розпізнаватися');
+        assertEqual(r.bookId, 'JHN');
+        assertEqual(r.chapter, 3);
+        assertEqual(r.verseStart, 16);
+      });
+
+      test('Російські скорочення: "быт 1 1" -> GEN 1:1', function () {
+        var r = Parser.parseReference('быт 1 1', booksMeta);
+        assertTrue(!!r, 'Посилання має розпізнаватися');
+        assertEqual(r.bookId, 'GEN');
+        assertEqual(r.chapter, 1);
+        assertEqual(r.verseStart, 1);
+      });
+
+      test('Російські скорочення: "откр 21 4" -> REV 21:4', function () {
+        var r = Parser.parseReference('откр 21 4', booksMeta);
+        assertTrue(!!r, 'Посилання має розпізнаватися');
+        assertEqual(r.bookId, 'REV');
+        assertEqual(r.chapter, 21);
+        assertEqual(r.verseStart, 4);
+      });
+
+      test('Підказки книг: "кор" -> 1CO та 2CO', function () {
+        var s = Parser.suggestBooks('кор', booksMeta, 5);
+        var ids = s.map(function (x) { return x.book.id; });
+        assertTrue(ids.indexOf('1CO') !== -1, '1CO має бути в підказках');
+        assertTrue(ids.indexOf('2CO') !== -1, '2CO має бути в підказках');
+      });
+
+      test('Підказки книг: "фл" -> PHP та PHM', function () {
+        var s = Parser.suggestBooks('фл', booksMeta, 6);
+        var ids = s.map(function (x) { return x.book.id; });
+        assertTrue(ids.indexOf('PHP') !== -1, 'PHP має бути в підказках');
+        assertTrue(ids.indexOf('PHM') !== -1, 'PHM має бути в підказках');
+      });
+
+      test('Підказки книг: збіг слова всередині назви "навин" -> JOS', function () {
+        var s = Parser.suggestBooks('навин', booksMeta, 5);
+        assertTrue(s.length > 0, 'Очікується результат');
+        assertEqual(s[0].book.id, 'JOS');
+      });
+
+      test('Одруки: "корентян 13 4" -> 1 Коринтян 13:4', function () {
+        var r = Parser.searchReference('корентян 13 4', sampleUk, booksMeta);
+        assertTrue(r.items.length > 0, 'Очікується результат');
+        assertEqual(r.items[0].bookId, '1CO');
+        assertEqual(r.items[0].chapter, 13);
+        assertEqual(r.items[0].verseStart, 4);
+      });
+
+      test('Одруки: "обявленя 21 4" -> REV та "мафвія 5 3" -> MAT', function () {
+        var r1 = Parser.searchReference('обявленя 21 4', sampleUk, booksMeta);
+        assertTrue(r1.items.length > 0, 'Очікується REV');
+        assertEqual(r1.items[0].bookId, 'REV');
+        var r2 = Parser.searchReference('мафвія 5 3', sampleUk, booksMeta);
+        assertTrue(r2.items.length > 0, 'Очікується MAT');
+        assertEqual(r2.items[0].bookId, 'MAT');
+      });
+
+      test('Транслітерація: "iv 3 16", "1kor 13:4-7", "ps 22 1"', function () {
+        var r1 = Parser.searchReference('iv 3 16', sampleUk, booksMeta);
+        assertTrue(r1.items.length > 0, 'Очікується JHN');
+        assertEqual(r1.items[0].kind, 'verse');
+        assertEqual(r1.items[0].bookId, 'JHN');
+        assertEqual(r1.items[0].chapter, 3);
+        assertEqual(r1.items[0].verseStart, 16);
+
+        var r2 = Parser.searchReference('1kor 13:4-7', sampleUk, booksMeta);
+        assertTrue(r2.items.length > 0, 'Очікується 1CO');
+        assertEqual(r2.items[0].kind, 'verse');
+        assertEqual(r2.items[0].bookId, '1CO');
+        assertEqual(r2.items[0].verseEnd, 7);
+
+        var r3 = Parser.searchReference('ps 22 1', sampleUk, booksMeta);
+        assertTrue(r3.items.length > 0, 'Очікується PSA');
+        assertEqual(r3.items[0].kind, 'verse');
+        assertEqual(r3.items[0].bookId, 'PSA');
+      });
+
+      test('Римські цифри та слова: "I Кор 13 4" та "перше кор 13 4" -> 1CO 13:4', function () {
+        var r1 = Parser.searchReference('I Кор 13 4', sampleUk, booksMeta);
+        assertTrue(r1.items.length > 0, 'Очікується 1CO');
+        assertEqual(r1.items[0].bookId, '1CO');
+        assertEqual(r1.items[0].chapter, 13);
+        assertEqual(r1.items[0].verseStart, 4);
+
+        var r2 = Parser.searchReference('перше кор 13 4', sampleUk, booksMeta);
+        assertTrue(r2.items.length > 0, 'Очікується 1CO');
+        assertEqual(r2.items[0].bookId, '1CO');
+        assertEqual(r2.items[0].chapter, 13);
+        assertEqual(r2.items[0].verseStart, 4);
+      });
+
+      test('Неоднозначна книга з розділом: "кор 13 4" пропонує 1CO 13:4', function () {
+        var r = Parser.searchReference('кор 13 4', sampleUk, booksMeta);
+        assertTrue(r.items.length > 0, 'Очікується результат');
+        var ids = r.items.map(function (it) { return it.bookId; });
+        assertTrue(ids.indexOf('1CO') !== -1, '1CO має бути у списку');
+        assertEqual(r.items[0].kind, 'verse');
+        assertEqual(r.items[0].bookId, '1CO');
+      });
+
+      test('searchReference: автовиправлення розкладки "sd 3 16" -> JHN 3:16', function () {
+        var r = Parser.searchReference('sd 3 16', sampleUk, booksMeta);
+        assertEqual(r.layoutFixed, true);
+        assertTrue(r.items.length > 0, 'Очікується результат');
+        assertEqual(r.items[0].bookId, 'JHN');
+        assertEqual(r.items[0].reference, 'Івана 3:16');
+      });
+
+      test('searchText: прямий пошук та розкладка EN->UK', function () {
+        var r1 = Parser.searchText('бо так полюбив', sampleUk, booksMeta);
+        assertEqual(r1.type, 'text');
+        assertEqual(r1.layoutFixed, false);
+        assertTrue(r1.results.length > 0, 'Очікується результат');
+        assertEqual(r1.results[0].reference, 'Івана 3:16');
+
+        var r2 = Parser.searchText(',j nfr gjk.,bd', sampleUk, booksMeta);
+        assertEqual(r2.type, 'text');
+        assertEqual(r2.layoutFixed, true);
+        assertTrue(r2.results.length > 0, 'Очікується результат');
+        assertEqual(r2.results[0].reference, 'Івана 3:16');
+      });
+
+      test('Без конфлікту аліасів: "1 цар 1 39" -> 1KI (1 Царів)', function () {
+        var r = Parser.parseReference('1 цар 1 39', booksMeta);
+        assertTrue(!!r, 'Посилання має розпізнаватися');
+        assertEqual(r.bookId, '1KI');
+        assertEqual(r.chapter, 1);
+        assertEqual(r.verseStart, 39);
+      });
+
+      test('Синодальна нумерація: "4 цар 2 1" -> 2KI (2 Царів / 4 Царств)', function () {
+        var r = Parser.parseReference('4 цар 2 1', booksMeta);
+        assertTrue(!!r, 'Посилання має розпізнаватися');
+        assertEqual(r.bookId, '2KI');
+        assertEqual(r.chapter, 2);
+        assertEqual(r.verseStart, 1);
+      });
+
+      test('EN-розкладка з пунктуацією на початку: ",en 1 1" -> GEN 1:1', function () {
+        var r = Parser.searchReference(',en 1 1', sampleUk, booksMeta);
+        assertEqual(r.layoutFixed, true);
+        assertTrue(r.items.length > 0, 'Очікується результат');
+        assertEqual(r.items[0].bookId, 'GEN');
+        assertEqual(r.items[0].chapter, 1);
+        assertEqual(r.items[0].verseStart, 1);
+      });
+
+      test('Англійські посилання: "John 3:16", "Jn 3 16", "1 Cor 13:4-7", "1 Sam 17 45", "Ps 23:1", "Song of Solomon 2:1", "Rev 21:4"', function () {
+        var cases = [
+          ['John 3:16', 'JHN', 3, 16, 16],
+          ['Jn 3 16', 'JHN', 3, 16, 16],
+          ['1 Cor 13:4-7', '1CO', 13, 4, 7],
+          ['1 Sam 17 45', '1SA', 17, 45, 45],
+          ['Ps 23:1', 'PSA', 23, 1, 1],
+          ['Song of Solomon 2:1', 'SNG', 2, 1, 1],
+          ['Rev 21:4', 'REV', 21, 4, 4]
+        ];
+        cases.forEach(function (c) {
+          var r = Parser.parseReference(c[0], booksMeta);
+          assertTrue(!!r, 'Має розпізнати: ' + c[0]);
+          assertEqual(r.bookId, c[1], c[0] + ' bookId');
+          assertEqual(r.chapter, c[2], c[0] + ' chapter');
+          assertEqual(r.verseStart, c[3], c[0] + ' verseStart');
+          assertEqual(r.verseEnd, c[4], c[0] + ' verseEnd');
+        });
+      });
+
+      test('BSB (зразок) модуль: посилання "1 Cor 13:4-7" та пошук "For God so loved"', function () {
+        assertTrue(!!bsbMod, 'Модуль bsb-full має бути завантажений');
+        assertEqual(bsbMod.books.length, 2, 'Кількість книг BSB');
+
+        var refRes = Parser.searchReference('1 Cor 13:4-7', bsbMod, booksMeta);
+        assertTrue(refRes.items.length > 0, 'Очікується результат для 1 Cor 13:4-7');
+        assertEqual(refRes.items[0].kind, 'verse');
+        assertEqual(refRes.items[0].bookId, '1CO');
+        assertEqual(refRes.items[0].reference, '1 Corinthians 13:4–7');
+        assertEqual(refRes.items[0].verses.length, 4);
+
+        var txtRes = Parser.searchText('For God so loved', bsbMod, booksMeta);
+        assertEqual(txtRes.type, 'text');
+        assertTrue(txtRes.results.length > 0, 'Очікується результат для "For God so loved"');
+        assertEqual(txtRes.results[0].reference, 'John 3:16');
+      });
+
+      test('Аліаси УБТ/Хоменко/UMT: "йоан 3 16", "матей 5 3", "проповідник 3 1", "притчі 3 5", "второзаконня 6 4"', function () {
+        var cases = [
+          ['йоан 3 16', 'JHN', 3, 16],
+          ['матей 5 3', 'MAT', 5, 3],
+          ['проповідник 3 1', 'ECC', 3, 1],
+          ['притчі 3 5', 'PRO', 3, 5],
+          ['второзаконня 6 4', 'DEU', 6, 4]
+        ];
+        cases.forEach(function (c) {
+          var r = Parser.parseReference(c[0], booksMeta);
+          assertTrue(!!r, 'Має розпізнати: ' + c[0]);
+          assertEqual(r.bookId, c[1], c[0] + ' bookId');
+          assertEqual(r.chapter, c[2], c[0] + ' chapter');
+          assertEqual(r.verseStart, c[3], c[0] + ' verseStart');
+        });
+      });
+
+      test('Інтерактивний тур: 12 кроків, динамічні гарячі клавіші та коректні селектори', function () {
+        var Tour = window.BibleApp.Tour;
+        assertTrue(!!Tour, 'Tour модуль має бути доступний');
+
+        Tour.init({
+          getKeyLabel: function (actionId) {
+            var map = { searchRef: 'Q', searchText: 'W', sendLive: 'Space', toggleBlack: 'F9', toggleClear: 'F10' };
+            return map[actionId] || actionId;
+          },
+          getArrowsLabel: function () { return '↑ / ↓'; }
+        });
+
+        var steps = Tour.getSteps();
+        assertEqual(steps.length, 12, 'Кількість кроків навчання');
+        steps.forEach(function (step, idx) {
+          assertTrue(!!step.id, 'Крок ' + (idx + 1) + ' має мати id');
+          assertTrue(!!step.selector, 'Крок ' + (idx + 1) + ' має мати selector');
+          assertTrue(!!step.title, 'Крок ' + (idx + 1) + ' має мати title');
+          assertTrue(!!step.bodyHtml, 'Крок ' + (idx + 1) + ' має мати bodyHtml');
+        });
+        assertEqual(typeof Tour.openPrompt, 'undefined', 'Проміжне підтвердження туру має бути прибрано');
+        assertEqual(steps[0].bodyHtml.indexOf('Прев’ю') !== -1, true, 'Крок 1 має чесно вказувати Enter -> Прев’ю');
+        assertEqual(steps[1].bodyHtml.indexOf('Прев’ю') !== -1, true, 'Крок 2 має чесно вказувати Enter -> Прев’ю');
+        assertTrue(steps[0].bodyHtml.indexOf('<kbd>Q</kbd>') !== -1, 'Крок 1 має показувати актуальну клавішу searchRef');
+        assertTrue(steps[1].bodyHtml.indexOf('<kbd>W</kbd>') !== -1, 'Крок 2 має показувати актуальну клавішу searchText');
+        assertEqual(steps[10].tab, 'appearance', 'Крок 11 має відкривати вкладку appearance');
+        assertTrue(steps[5].bodyHtml.indexOf('<kbd>Space</kbd>') !== -1, 'Крок 6 має показувати актуальну клавішу sendLive');
+        assertTrue(steps[5].bodyHtml.indexOf('<kbd>↑ / ↓</kbd>') !== -1, 'Крок 6 має показувати актуальний режим стрілок');
+        assertTrue(steps[6].bodyHtml.indexOf('<kbd>F9</kbd>') !== -1, 'Крок 7 має показувати актуальну клавішу toggleBlack');
+        assertTrue(steps[6].bodyHtml.indexOf('<kbd>F10</kbd>') !== -1, 'Крок 7 має показувати актуальну клавішу toggleClear');
+      });
+
+      test('Інтерактивний тур: позиціонування картки в межах екрана (1280×720 та 1024×640)', function () {
+        var Tour = window.BibleApp.Tour;
+        var pop = { width: 356, height: 220 };
+        var margin = 12;
+
+        var viewports = [
+          { width: 1280, height: 720 },
+          { width: 1024, height: 640 }
+        ];
+        var targets = [
+          { name: 'top-left', box: { left: 10, top: 8, width: 220, height: 38, right: 230, bottom: 46 }, pref: 'bottom' },
+          { name: 'top-right', box: { left: 950, top: 8, width: 40, height: 38, right: 990, bottom: 46 }, pref: 'bottom' },
+          { name: 'bottom-right', box: { left: 760, top: 560, width: 240, height: 42, right: 1000, bottom: 602 }, pref: 'top' },
+          { name: 'tall-left', box: { left: 12, top: 100, width: 340, height: 500, right: 352, bottom: 600 }, pref: 'right' }
+        ];
+
+        viewports.forEach(function (vp) {
+          targets.forEach(function (t) {
+            var pos = Tour.computePopoverPosition(t.box, pop, vp, t.pref);
+            assertTrue(pos.left >= margin, vp.width + '×' + vp.height + ' ' + t.name + ' left >= margin');
+            assertTrue(pos.top >= margin, vp.width + '×' + vp.height + ' ' + t.name + ' top >= margin');
+            assertTrue(pos.left + pop.width <= vp.width - margin, vp.width + '×' + vp.height + ' ' + t.name + ' right in bounds');
+            assertTrue(pos.top + pop.height <= vp.height - margin, vp.width + '×' + vp.height + ' ' + t.name + ' bottom in bounds');
+          });
+        });
+      });
+
+      test('Локалізація (i18n): повний збіг ключів UK/EN та перемикання мови туру', function () {
+        var I18n = window.BibleApp.I18n;
+        var Tour = window.BibleApp.Tour;
+        assertTrue(!!I18n && !!I18n.DICT, 'I18n модуль має бути доступний');
+
+        var ukKeys = Object.keys(I18n.DICT.uk).sort();
+        var enKeys = Object.keys(I18n.DICT.en).sort();
+        assertEqual(ukKeys.length, enKeys.length, 'Кількість ключів UK та EN має збігатися');
+        for (var i = 0; i < ukKeys.length; i++) {
+          assertEqual(ukKeys[i], enKeys[i], 'Ключ у UK та EN має збігатися');
+        }
+
+        I18n.setLang('en');
+        var enSteps = Tour.getSteps();
+        assertTrue(enSteps[0].bodyHtml.indexOf('Preview') !== -1, 'EN тур має містити "Preview"');
+
+        I18n.setLang('uk');
+        var ukSteps = Tour.getSteps();
+        assertTrue(ukSteps[0].bodyHtml.indexOf('Прев’ю') !== -1, 'UK тур має містити "Прев’ю"');
+      });
+
+      summaryEl.textContent = 'Результат: ' + passed + ' пройдено, ' + failed + ' помилок.';
+      summaryEl.className = 'summary ' + (failed === 0 ? 'ok' : 'fail');
+    })();
+  </script>
+</body>
+</html>
