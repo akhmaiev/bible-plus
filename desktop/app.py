@@ -6,6 +6,7 @@ import json
 import os
 import posixpath
 import shutil
+import socket
 import sys
 import threading
 import time
@@ -19,9 +20,11 @@ import webview
 from bible_library import BibleLibrary, OnlineCatalog
 
 DEFAULT_PORT = 17820
+DEFAULT_LAN_PORT = 17821
 MAX_REQUEST_BODY_BYTES = 50 * 1024 * 1024
 APP_TITLE = "Bible Plus"
 PROJECTOR_TITLE = "Проєктор — Bible Plus"
+STAGE_TITLE = "Стейдж-екран — Bible Plus"
 
 # (is_dark, caption_hex, text_hex, border_hex)
 UI_TITLEBAR_THEMES = {
@@ -298,9 +301,313 @@ class PayloadTooLargeError(Exception):
     pass
 
 
+def get_local_lan_ip() -> str:
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        sock.connect(("192.0.2.1", 80))
+        ip = str(sock.getsockname()[0] or "").strip()
+        if ip and not ip.startswith("127."):
+            return ip
+    except Exception:
+        pass
+    finally:
+        try:
+            sock.close()
+        except Exception:
+            pass
+    try:
+        ip = str(socket.gethostbyname(socket.gethostname()) or "").strip()
+        if ip and not ip.startswith("127."):
+            return ip
+    except Exception:
+        pass
+    return "127.0.0.1"
+
+
+class LiveBroadcastHub:
+    def __init__(self) -> None:
+        self._cond = threading.Condition()
+        self._version: int = 0
+        self._closed: bool = False
+        self._live: dict = {
+            "reference": "",
+            "text": "",
+            "verses": [],
+            "translation": "",
+            "isBlack": False,
+            "isCleared": False,
+        }
+        self._theme: dict = {}
+        self._overlay: dict = {"layout": "lower-third"}
+        self._stage: dict = {"showNext": True, "showClock": True}
+
+    def is_closed(self) -> bool:
+        with self._cond:
+            return self._closed
+
+    def get_snapshot(self) -> dict:
+        with self._cond:
+            return {
+                "version": self._version,
+                "live": dict(self._live),
+                "theme": dict(self._theme),
+                "overlay": dict(self._overlay),
+                "stage": dict(self._stage),
+            }
+
+    def update(
+        self,
+        live: dict | None = None,
+        theme: dict | None = None,
+        overlay: dict | None = None,
+        stage: dict | None = None,
+    ) -> int:
+        with self._cond:
+            if isinstance(live, dict):
+                self._live = dict(live)
+            if isinstance(theme, dict):
+                clean_theme = dict(theme)
+                clean_theme.pop("bgImageDataUrl", None)
+                self._theme = clean_theme
+            if isinstance(overlay, dict):
+                layout = str(overlay.get("layout") or "").strip()
+                if layout in ("lower-third", "fullscreen"):
+                    self._overlay = {"layout": layout}
+            if isinstance(stage, dict):
+                next_stage = dict(self._stage)
+                if "showNext" in stage:
+                    next_stage["showNext"] = bool(stage.get("showNext"))
+                if "showClock" in stage:
+                    next_stage["showClock"] = bool(stage.get("showClock"))
+                self._stage = next_stage
+            self._version += 1
+            ver = self._version
+            self._cond.notify_all()
+            return ver
+
+    def wait_for_update(self, last_version: int, timeout: float = 15.0) -> dict | None:
+        with self._cond:
+            if not self._closed and self._version == last_version:
+                self._cond.wait(timeout=timeout)
+            if self._closed:
+                return None
+            if self._version != last_version:
+                return {
+                    "version": self._version,
+                    "live": dict(self._live),
+                    "theme": dict(self._theme),
+                    "overlay": dict(self._overlay),
+                    "stage": dict(self._stage),
+                }
+            return None
+
+    def close(self) -> None:
+        with self._cond:
+            self._closed = True
+            self._cond.notify_all()
+
+
+def _serve_sse(handler: SimpleHTTPRequestHandler, hub: LiveBroadcastHub | None) -> None:
+    if hub is None:
+        handler.send_error(500, "Broadcast hub not initialized")
+        return
+    handler.send_response(200)
+    handler.send_header("Content-Type", "text/event-stream; charset=utf-8")
+    handler.send_header("Cache-Control", "no-cache")
+    handler.send_header("Connection", "keep-alive")
+    handler.send_header("X-Accel-Buffering", "no")
+    handler.end_headers()
+    try:
+        initial = hub.get_snapshot()
+        last_ver = initial["version"]
+        raw = json.dumps(initial, ensure_ascii=False)
+        handler.wfile.write(f"data: {raw}\n\n".encode("utf-8"))
+        handler.wfile.flush()
+
+        while not hub.is_closed():
+            snap = hub.wait_for_update(last_ver, timeout=15.0)
+            if hub.is_closed():
+                break
+            if snap is not None:
+                last_ver = snap["version"]
+                raw = json.dumps(snap, ensure_ascii=False)
+                handler.wfile.write(f"data: {raw}\n\n".encode("utf-8"))
+            else:
+                handler.wfile.write(b": keepalive\n\n")
+            handler.wfile.flush()
+    except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, OSError):
+        return
+
+
+OVERLAY_STATIC_ALLOWLIST = {
+    "/overlay.html",
+    "/css/projector.css",
+    "/css/overlay.css",
+    "/js/overlay.js",
+    "/stage.html",
+    "/css/stage.css",
+    "/js/stage.js",
+    "/js/i18n.js",
+}
+
+
+class OverlayLanHandler(SimpleHTTPRequestHandler):
+    live_hub: LiveBroadcastHub | None = None
+
+    def log_message(self, format, *args):
+        pass
+
+    def end_headers(self):
+        path = (self.path or "").split("?", 1)[0].lower()
+        if path.endswith((".html", ".js", ".css")) or path.startswith("/api/"):
+            self.send_header("Cache-Control", "no-store")
+        super().end_headers()
+
+    def _send_json(self, status: int, payload: dict) -> None:
+        raw = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(raw)))
+        self.end_headers()
+        self.wfile.write(raw)
+
+    def _is_allowed_overlay_path(self, raw_path: str) -> bool:
+        unquoted = urllib.parse.unquote(raw_path or "")
+        if "\x00" in unquoted or "\\" in unquoted:
+            return False
+        raw_parts = [p for p in unquoted.split("/") if p]
+        if ".." in raw_parts:
+            return False
+        norm = posixpath.normpath(unquoted)
+        if not norm.startswith("/"):
+            norm = "/" + norm
+        return norm in OVERLAY_STATIC_ALLOWLIST
+
+    def do_HEAD(self):
+        path = urllib.parse.urlparse(self.path).path
+        if path.startswith("/api/") or not self._is_allowed_overlay_path(path):
+            return self.send_error(404, "Not found")
+        return super().do_HEAD()
+
+    def do_GET(self):
+        path = urllib.parse.urlparse(self.path).path
+        if path == "/api/live":
+            if self.live_hub is None:
+                return self._send_json(500, {"error": "Broadcast hub not initialized"})
+            return self._send_json(200, self.live_hub.get_snapshot())
+        if path == "/api/live-stream":
+            return _serve_sse(self, self.live_hub)
+        if path.startswith("/api/") or not self._is_allowed_overlay_path(path):
+            return self.send_error(404, "Not found")
+        return super().do_GET()
+
+    def do_POST(self):
+        return self.send_error(405, "Method not allowed")
+
+    def do_PATCH(self):
+        return self.send_error(405, "Method not allowed")
+
+    def do_DELETE(self):
+        return self.send_error(405, "Method not allowed")
+
+
+class OverlayLanManager:
+    def __init__(self, directory: Path, main_port: int, live_hub: LiveBroadcastHub) -> None:
+        self._directory = directory
+        self._main_port = main_port
+        self._live_hub = live_hub
+        self._lock = threading.Lock()
+        self._server: ThreadingHTTPServer | None = None
+        self._last_error: str | None = None
+
+    def _status_unlocked(self) -> dict:
+        local_url = f"http://127.0.0.1:{self._main_port}/overlay.html"
+        stage_local_url = f"http://127.0.0.1:{self._main_port}/stage.html"
+        running = self._server is not None
+        if running and self._server is not None:
+            ip = get_local_lan_ip()
+            lan_port = int(self._server.server_address[1])
+            lan_url = f"http://{ip}:{lan_port}/overlay.html"
+            stage_lan_url = f"http://{ip}:{lan_port}/stage.html"
+            return {
+                "lanEnabled": True,
+                "localUrl": local_url,
+                "lanUrl": lan_url,
+                "stageLocalUrl": stage_local_url,
+                "stageLanUrl": stage_lan_url,
+                "lanIp": ip,
+                "lanPort": lan_port,
+                "error": self._last_error,
+            }
+        return {
+            "lanEnabled": False,
+            "localUrl": local_url,
+            "lanUrl": None,
+            "stageLocalUrl": stage_local_url,
+            "stageLanUrl": None,
+            "lanIp": None,
+            "lanPort": None,
+            "error": self._last_error,
+        }
+
+    def get_status(self) -> dict:
+        with self._lock:
+            return self._status_unlocked()
+
+    def set_enabled(self, enabled: bool) -> dict:
+        with self._lock:
+            self._last_error = None
+            if enabled:
+                if self._server is not None:
+                    return self._status_unlocked()
+
+                class BoundOverlayHandler(OverlayLanHandler):
+                    pass
+
+                class OverlayHTTPServer(ThreadingHTTPServer):
+                    allow_reuse_address = sys.platform != "win32"
+                    daemon_threads = True
+
+                BoundOverlayHandler.live_hub = self._live_hub
+                handler = functools.partial(BoundOverlayHandler, directory=str(self._directory))
+                server = None
+                try:
+                    server = OverlayHTTPServer(("0.0.0.0", DEFAULT_LAN_PORT), handler)
+                except OSError:
+                    try:
+                        server = OverlayHTTPServer(("0.0.0.0", 0), handler)
+                    except OSError as exc:
+                        self._last_error = str(exc)
+                        return self._status_unlocked()
+
+                self._server = server
+                thread = threading.Thread(target=server.serve_forever, daemon=True)
+                thread.start()
+                return self._status_unlocked()
+
+            srv = self._server
+            self._server = None
+
+        if srv is not None:
+            try:
+                srv.shutdown()
+            except Exception:
+                pass
+            try:
+                srv.server_close()
+            except Exception:
+                pass
+        return self.get_status()
+
+    def stop(self) -> None:
+        self.set_enabled(False)
+
+
 class QuietStaticHandler(SimpleHTTPRequestHandler):
     library: BibleLibrary | None = None
     catalog: OnlineCatalog | None = None
+    live_hub: LiveBroadcastHub | None = None
+    lan_manager: OverlayLanManager | None = None
 
     def log_message(self, format, *args):
         pass
@@ -357,7 +664,7 @@ class QuietStaticHandler(SimpleHTTPRequestHandler):
         norm = posixpath.normpath(unquoted)
         if not norm.startswith("/"):
             norm = "/" + norm
-        if norm in ("/", "/index.html", "/projector.html"):
+        if norm in ("/", "/index.html", "/projector.html", "/overlay.html", "/stage.html"):
             return True
         if norm.startswith(("/css/", "/js/")):
             return True
@@ -408,6 +715,19 @@ class QuietStaticHandler(SimpleHTTPRequestHandler):
 
         lib = self.library
         cat = self.catalog
+        if path == "/api/live":
+            if self.live_hub is None:
+                return self._send_json(500, {"error": "Broadcast hub not initialized"})
+            return self._send_json(200, self.live_hub.get_snapshot())
+
+        if path == "/api/live-stream":
+            return _serve_sse(self, self.live_hub)
+
+        if path == "/api/overlay-server":
+            if self.lan_manager is None:
+                return self._send_json(500, {"error": "Overlay server manager not initialized"})
+            return self._send_json(200, self.lan_manager.get_status())
+
         if lib is None or cat is None:
             return self._send_json(500, {"error": "Library not initialized"})
 
@@ -459,6 +779,41 @@ class QuietStaticHandler(SimpleHTTPRequestHandler):
 
         lib = self.library
         cat = self.catalog
+        if path == "/api/live":
+            if self.live_hub is None:
+                return self._send_json(500, {"error": "Broadcast hub not initialized"})
+            try:
+                data = self._read_body_json()
+                if not isinstance(data, dict):
+                    raise ValueError("Payload must be a JSON object")
+                ver = self.live_hub.update(
+                    live=data.get("live"),
+                    theme=data.get("theme"),
+                    overlay=data.get("overlay"),
+                    stage=data.get("stage"),
+                )
+                return self._send_json(200, {"ok": True, "version": ver})
+            except PayloadTooLargeError as exc:
+                return self._send_json(413, {"error": str(exc)})
+            except ValueError as exc:
+                return self._send_json(400, {"error": str(exc)})
+            except Exception as exc:
+                return self._send_json(500, {"error": str(exc)})
+
+        if path == "/api/overlay-server":
+            if self.lan_manager is None:
+                return self._send_json(500, {"error": "Overlay server manager not initialized"})
+            try:
+                data = self._read_body_json()
+                enabled = bool(data.get("enabled")) if isinstance(data, dict) else False
+                return self._send_json(200, self.lan_manager.set_enabled(enabled))
+            except PayloadTooLargeError as exc:
+                return self._send_json(413, {"error": str(exc)})
+            except ValueError as exc:
+                return self._send_json(400, {"error": str(exc)})
+            except Exception as exc:
+                return self._send_json(500, {"error": str(exc)})
+
         if lib is None or cat is None:
             return self._send_json(500, {"error": "Library not initialized"})
 
@@ -591,15 +946,22 @@ def start_static_server(
         # while the old process keeps serving requests. Disable it on Windows so a fresh launch
         # immediately falls back to a free port instead of talking to an older server.
         allow_reuse_address = sys.platform != "win32"
+        daemon_threads = True
 
+    live_hub = LiveBroadcastHub()
     BoundHandler.library = library
     BoundHandler.catalog = catalog
+    BoundHandler.live_hub = live_hub
     handler = functools.partial(BoundHandler, directory=str(directory))
     try:
         server = AppHTTPServer(("127.0.0.1", DEFAULT_PORT), handler)
     except OSError:
         server = AppHTTPServer(("127.0.0.1", 0), handler)
     port = server.server_address[1]
+    lan_manager = OverlayLanManager(directory, int(port), live_hub)
+    BoundHandler.lan_manager = lan_manager
+    server.live_hub = live_hub
+    server.lan_manager = lan_manager
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     return server, f"http://127.0.0.1:{port}"
@@ -613,6 +975,8 @@ class DesktopApi:
         self._operator_hwnd = None
         self._projector_win = None
         self._projector_mode = None
+        self._stage_win = None
+        self._stage_mode = None
         self._ui_theme = "dark-graphite"
         self._is_maximized = False
         self._wndproc_ref = None
@@ -933,6 +1297,128 @@ class DesktopApi:
                 return {"ok": False, "error": str(e)}
         return {"ok": False}
 
+    def _resolve_stage_target(self, mode: str):
+        screens = list(webview.screens)
+        if not screens:
+            return None, False
+
+        mode = str(mode or "auto").strip()
+        if mode == "window":
+            return screens[0], False
+
+        if mode.startswith("screen:"):
+            try:
+                idx = int(mode.split(":", 1)[1])
+                if 0 <= idx < len(screens):
+                    return screens[idx], True
+            except ValueError:
+                pass
+
+        if len(screens) >= 3:
+            return screens[2], True
+        if len(screens) >= 2:
+            return screens[1], True
+        return screens[0], False
+
+    def _on_stage_closed(self) -> None:
+        with self._lock:
+            self._stage_win = None
+            self._stage_mode = None
+        op = self._operator_win
+        if op is not None:
+            try:
+                op.evaluate_js(
+                    "window.BibleApp && window.BibleApp.onNativeStageClosed && window.BibleApp.onNativeStageClosed()"
+                )
+            except Exception:
+                pass
+
+    def open_stage(self, mode: str = "auto") -> dict:
+        mode = str(mode or "auto").strip()
+        target_screen, use_fs = self._resolve_stage_target(mode)
+
+        with self._lock:
+            existing = self._stage_win
+            if existing is not None:
+                if self._stage_mode == mode:
+                    try:
+                        existing.restore()
+                        existing.show()
+                    except Exception:
+                        pass
+                    return {"ok": True, "alreadyOpen": True, "fullscreen": use_fs}
+                else:
+                    try:
+                        existing.destroy()
+                    except Exception:
+                        pass
+                    self._stage_win = None
+                    self._stage_mode = None
+
+        kwargs = {
+            "url": f"{self._base_url}/stage.html",
+            "js_api": self,
+            "width": 1280,
+            "height": 720,
+            "resizable": True,
+            "fullscreen": use_fs,
+            "background_color": "#000000",
+            "text_select": False,
+        }
+        if target_screen is not None:
+            kwargs["screen"] = target_screen
+
+        win = webview.create_window(STAGE_TITLE, **kwargs)
+        win.events.shown += lambda: apply_dwm_titlebar(win, "dark-graphite", STAGE_TITLE)
+        win.events.closed += self._on_stage_closed
+
+        with self._lock:
+            self._stage_win = win
+            self._stage_mode = mode
+
+        return {"ok": True, "alreadyOpen": False, "fullscreen": use_fs}
+
+    def close_stage(self) -> dict:
+        with self._lock:
+            win = self._stage_win
+            self._stage_win = None
+            self._stage_mode = None
+        if win is not None:
+            try:
+                win.destroy()
+            except Exception:
+                pass
+        return {"ok": True}
+
+    def toggle_stage_fullscreen(self) -> dict:
+        with self._lock:
+            win = self._stage_win
+        if win is not None:
+            try:
+                win.toggle_fullscreen()
+                return {"ok": True}
+            except Exception as e:
+                return {"ok": False, "error": str(e)}
+        return {"ok": False}
+
+    def open_overlay_preview(self, url: str = "") -> dict:
+        raw_url = str(url or "").strip()
+        if not raw_url:
+            return {"ok": False}
+        parsed = urllib.parse.urlparse(raw_url)
+        allowed_hosts = {"127.0.0.1", "localhost", get_local_lan_ip()}
+        if (
+            parsed.scheme.lower() != "http"
+            or parsed.path not in ("/overlay.html", "/stage.html")
+            or (parsed.hostname or "").lower() not in allowed_hosts
+        ):
+            return {"ok": False, "error": "Invalid overlay URL"}
+        try:
+            webbrowser.open(raw_url)
+            return {"ok": True}
+        except Exception as exc:
+            return {"ok": False, "error": str(exc)}
+
     def save_json_file(self, default_name: str, json_text: str) -> dict:
         op = self._operator_win
         if op is None:
@@ -1026,6 +1512,8 @@ def main() -> None:
         except KeyboardInterrupt:
             pass
         finally:
+            server.live_hub.close()
+            server.lan_manager.stop()
             server.shutdown()
         return
 
@@ -1050,6 +1538,15 @@ def main() -> None:
 
     def on_operator_closed() -> None:
         api.close_projector()
+        api.close_stage()
+        try:
+            server.live_hub.close()
+        except Exception:
+            pass
+        try:
+            server.lan_manager.stop()
+        except Exception:
+            pass
         try:
             server.shutdown()
         except Exception:

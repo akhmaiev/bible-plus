@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>OBS Overlay — Bible Plus</title>
+  <link rel="stylesheet" href="css/projector.css">
+  <link rel="stylesheet" href="css/overlay.css">
+</head>
+<body class="overlay-body">
+  <div id="previewBadge" class="overlay-preview-badge hidden" data-i18n="overlay.previewBadge">Прев’ю прозорого шару (OBS)</div>
+  <div id="overlayRoot" class="overlay-root layout-lower-third is-hidden">
+    <div id="overlayBox" class="overlay-box align-center font-sans ref-bottom-right">
+      <div id="overlayVerseWrap" class="overlay-verse-wrap">
+        <div id="overlayVerseText" class="overlay-verse-text"></div>
+      </div>
+      <div id="overlayRefBar" class="overlay-ref-bar">
+        <span id="overlayRefText" class="overlay-ref-text"></span>
+        <span id="overlayTrText" class="overlay-tr-text"></span>
+      </div>
+    </div>
+  </div>
+  <script src="js/i18n.js"></script>
+  <script src="js/overlay.js"></script>
+</body>
+</html>

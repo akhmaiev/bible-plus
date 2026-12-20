@@ -141,14 +141,15 @@
         placement: 'bottom'
       },
       {
-        id: 'projector-btn',
-        selector: '#openProjectorBtn',
+        id: 'screen-tab',
+        selector: '.tabs-panel',
         title: t('tour.s9Title'),
         bodyHtml: t('tour.s9Body', {
           f11: kbd('F11'),
           dblClick: kbd('2×')
         }),
-        placement: 'bottom'
+        placement: 'top',
+        tab: 'projector'
       },
       {
         id: 'history-tab',

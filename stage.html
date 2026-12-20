@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Стейдж-екран — Bible Plus</title>
+  <link rel="stylesheet" href="css/projector.css">
+  <link rel="stylesheet" href="css/stage.css">
+</head>
+<body class="stage-body">
+  <div id="stageShell" class="stage-shell">
+    <header id="stageHeader" class="stage-header">
+      <div id="stageRef" class="stage-ref"></div>
+      <div id="stageClock" class="stage-clock"></div>
+    </header>
+
+    <main id="stageMain" class="stage-main is-hidden">
+      <div id="stageVerseWrap" class="stage-verse-wrap">
+        <div id="stageVerseText" class="stage-verse-text"></div>
+      </div>
+    </main>
+
+    <footer id="stageNextBar" class="stage-next-bar hidden">
+      <div class="stage-next-head">
+        <span id="stageNextLabel" data-i18n="stage.nextLabel">Далі:</span>
+        <span id="stageNextRef"></span>
+      </div>
+      <div id="stageNextText" class="stage-next-text"></div>
+    </footer>
+  </div>
+
+  <div id="stageFsHint" class="fullscreen-hint" data-i18n-html="projector.fsHint">
+    Натисніть <kbd>F11</kbd> або двічі клікніть для повного екрана
+  </div>
+
+  <script src="js/i18n.js"></script>
+  <script src="js/stage.js"></script>
+</body>
+</html>

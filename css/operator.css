@@ -999,7 +999,7 @@ body.is-desktop-app .window-controls {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  cursor: pointer;
+  cursor: default;
   transition: background 0.12s ease, color 0.12s ease;
 }
 
@@ -1734,6 +1734,9 @@ body.is-resizing-split * {
 
 .tab-btn {
   position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   height: 30px;
   padding: 0 12px;
   border: none;
@@ -2866,6 +2869,7 @@ input[type="range"] {
 }
 
 .settings-card {
+  flex-shrink: 0;
   background: var(--bg-card);
   border: 1px solid var(--border);
   border-radius: 10px;
@@ -2964,9 +2968,79 @@ input[type="range"] {
   gap: 10px;
 }
 
-#projectorTabStatus.is-connected {
+#projectorTabStatus.is-connected,
+#stageTabStatus.is-connected {
   color: var(--success);
   font-weight: 600;
+}
+
+.stage-options-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.tab-status-dot {
+  display: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #10b981;
+  box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.25);
+  flex-shrink: 0;
+}
+
+.tab-status-dot.is-connected {
+  display: inline-block;
+}
+
+body[data-ui-theme^="light-"] .tab-status-dot {
+  background: #059669;
+  box-shadow: 0 0 0 2px rgba(5, 150, 105, 0.22);
+}
+
+.screen-section-heading {
+  flex-shrink: 0;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-muted);
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  margin: 10px 2px 5px;
+}
+
+#tab-projector .screen-section-heading:first-child {
+  margin-top: 2px;
+}
+
+.overlay-url-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+}
+
+.overlay-url-input {
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  padding: 0 9px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--bg-elevated, var(--bg-card));
+  color: var(--text);
+  font-size: 12px;
+  font-family: ui-monospace, Consolas, "Courier New", monospace;
+  outline: none;
+}
+
+.overlay-url-input:focus {
+  border-color: var(--primary);
+}
+
+body[data-ui-theme^="light-"] .overlay-url-input {
+  background: #f8fafc;
 }
 
 .appearance-select {

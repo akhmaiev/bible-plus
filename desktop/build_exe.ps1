@@ -17,6 +17,8 @@ pyinstaller `
   --icon "desktop\app.ico" `
   --add-data "index.html;." `
   --add-data "projector.html;." `
+  --add-data "overlay.html;." `
+  --add-data "stage.html;." `
   --add-data "css;css" `
   --add-data "js;js" `
   --add-data "starter;starter" `

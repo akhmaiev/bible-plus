@@ -106,17 +106,6 @@
       </div>
 
       <div class="topbar-actions">
-      <button id="openProjectorBtn" class="btn btn-projector" type="button" title="Відкрити вікно проєктора" data-i18n-title="topbar.projectorOpenTitle">
-        <span class="projector-icon" aria-hidden="true">
-          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
-            <rect x="2" y="4" width="20" height="13" rx="2"/>
-            <path d="M8 21h8M12 17v4"/>
-          </svg>
-        </span>
-        <span class="status-dot" id="projectorStatusDot"></span>
-        <span id="openProjectorLabel" data-i18n="topbar.projector">Проєктор</span>
-      </button>
-
       <button id="openSettingsBtn" class="btn btn-ghost btn-icon-sq" type="button" title="Налаштування (інтерфейс, переклади, клавіші)" aria-label="Налаштування" data-i18n-title="topbar.settingsTitle" data-i18n-aria="topbar.settingsAria">
         <svg class="settings-gear-svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <circle cx="12" cy="12" r="3"/>
@@ -256,8 +245,9 @@
           <button class="tab-btn" data-tab="appearance" type="button" data-i18n="tabs.appearance">
             Оформлення
           </button>
-          <button class="tab-btn" data-tab="projector" type="button" data-i18n="tabs.projector">
-            Проєктор
+          <button class="tab-btn" data-tab="projector" type="button">
+            <span class="tab-status-dot" id="screenTabDot" aria-hidden="true"></span>
+            <span data-i18n="tabs.screen">Екран</span>
           </button>
         </div>
 
@@ -432,8 +422,9 @@
             </div>
           </div>
 
-          <!-- PROJECTOR TAB -->
+          <!-- SCREEN TAB -->
           <div class="tab-content" id="tab-projector">
+            <div class="screen-section-heading" data-i18n="screen.mainHeading">Основний екран</div>
             <div class="settings-card">
               <div class="settings-card-row">
                 <div class="settings-row-info">
@@ -444,6 +435,27 @@
                   <button id="tabOpenProjectorBtn" class="btn btn-primary btn-xs" type="button"><span data-i18n="proj.openBtn">Відкрити</span><svg class="ui-svg" viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 3.5h6v6M12.5 3.5L5 11"/></svg></button>
                   <button id="closeProjectorBtn" class="btn btn-secondary btn-xs hidden" type="button" data-i18n="proj.closeBtn">Закрити</button>
                 </div>
+              </div>
+
+              <div id="projectorScreenRow" class="settings-card-row hidden">
+                <div class="settings-row-info">
+                  <div class="settings-row-label" data-i18n="proj.screenLabel">Монітор для проєктора</div>
+                  <div class="settings-row-desc" data-i18n="proj.screenDesc">Оберіть дисплей для автоматичного повноекранного виводу.</div>
+                </div>
+                <div class="desktop-screen-controls">
+                  <select id="projectorScreenSelect" class="settings-select"></select>
+                  <button id="refreshScreensBtn" class="btn btn-secondary btn-xs" type="button" title="Оновити список екранів" data-i18n-title="proj.refreshScreens"><svg class="ui-svg refresh-svg" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.4-3.5L13 6"/><path d="M13 2.5V6H9.5"/></svg></button>
+                </div>
+              </div>
+
+              <div id="projectorAutoOpenRow" class="settings-card-row hidden">
+                <div class="settings-row-info">
+                  <div class="settings-row-label" data-i18n="screen.autoOpenLabel">Автозапуск</div>
+                  <div class="settings-row-desc" data-i18n="screen.autoOpenDesc">Відкривати при старті, якщо є 2+ монітори.</div>
+                </div>
+                <label class="toggle-chip">
+                  <input id="projectorAutoOpenToggle" type="checkbox">
+                </label>
               </div>
 
               <div class="settings-card-row">
@@ -457,15 +469,90 @@
                   <button class="seg-btn active" data-transition="240" type="button" data-i18n="proj.trans240">Плавно</button>
                 </div>
               </div>
+            </div>
 
-              <div id="projectorScreenRow" class="settings-card-row hidden">
+            <div class="screen-section-heading" data-i18n="screen.streamHeading">Трансляція (OBS)</div>
+            <div class="settings-card">
+              <div class="settings-card-row settings-card-row-stack">
                 <div class="settings-row-info">
-                  <div class="settings-row-label" data-i18n="proj.screenLabel">Монітор для проєктора</div>
-                  <div class="settings-row-desc" data-i18n="proj.screenDesc">Оберіть дисплей для автоматичного повноекранного виводу.</div>
+                  <div class="settings-row-label" data-i18n="screen.overlayUrlLabel">Посилання для OBS (Browser Source)</div>
+                  <div class="settings-row-desc" data-i18n="screen.overlayUrlDesc">Прозорий шар із віршами поверх відео з камери.</div>
+                </div>
+                <div class="overlay-url-row">
+                  <input id="overlayUrlInput" class="overlay-url-input" type="text" readonly value="">
+                  <button id="copyOverlayUrlBtn" class="btn btn-secondary btn-xs" type="button" data-i18n="screen.copyUrl">Копіювати</button>
+                  <button id="testOverlayBtn" class="btn btn-ghost btn-xs" type="button" data-i18n="screen.testOverlay">Тест</button>
+                </div>
+              </div>
+
+              <div class="settings-card-row">
+                <div class="settings-row-info">
+                  <div class="settings-row-label" data-i18n="screen.layoutLabel">Формат титрів</div>
+                </div>
+                <div class="segmented">
+                  <button class="seg-btn active" data-overlay-layout="lower-third" type="button" data-i18n="screen.layoutLowerThird">Нижня третина</button>
+                  <button class="seg-btn" data-overlay-layout="fullscreen" type="button" data-i18n="screen.layoutFullscreen">Повний екран</button>
+                </div>
+              </div>
+
+              <div class="settings-card-row">
+                <div class="settings-row-info">
+                  <div class="settings-row-label" data-i18n="screen.lanLabel">Доступ по мережі (LAN)</div>
+                  <div id="overlayLanDesc" class="settings-row-desc" data-i18n="screen.lanDesc">Для OBS на іншому ПК у локальній мережі.</div>
+                </div>
+                <label class="toggle-chip">
+                  <input id="overlayLanToggle" type="checkbox">
+                </label>
+              </div>
+            </div>
+
+            <div class="screen-section-heading" data-i18n="screen.stageHeading">Стейдж-екран (Сцена)</div>
+            <div class="settings-card">
+              <div class="settings-card-row">
+                <div class="settings-row-info">
+                  <div class="settings-row-label" data-i18n="screen.stageWindowLabel">Вікно сцени</div>
+                  <div id="stageTabStatus" class="settings-row-desc">Не відкрито</div>
+                </div>
+                <div class="settings-actions-row">
+                  <button id="openStageBtn" class="btn btn-primary btn-xs" type="button"><span data-i18n="proj.openBtn">Відкрити</span><svg class="ui-svg" viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 3.5h6v6M12.5 3.5L5 11"/></svg></button>
+                  <button id="closeStageBtn" class="btn btn-secondary btn-xs hidden" type="button" data-i18n="proj.closeBtn">Закрити</button>
+                </div>
+              </div>
+
+              <div id="stageScreenRow" class="settings-card-row hidden">
+                <div class="settings-row-info">
+                  <div class="settings-row-label" data-i18n="screen.stageScreenLabel">Монітор сцени</div>
+                  <div class="settings-row-desc" data-i18n="screen.stageScreenDesc">Екран для проповідника (білий текст на чорному).</div>
                 </div>
                 <div class="desktop-screen-controls">
-                  <select id="projectorScreenSelect" class="settings-select"></select>
-                  <button id="refreshScreensBtn" class="btn btn-secondary btn-xs" type="button" title="Оновити список екранів" data-i18n-title="proj.refreshScreens"><svg class="ui-svg refresh-svg" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.4-3.5L13 6"/><path d="M13 2.5V6H9.5"/></svg></button>
+                  <select id="stageScreenSelect" class="settings-select"></select>
+                </div>
+              </div>
+
+              <div class="settings-card-row settings-card-row-stack">
+                <div class="settings-row-info">
+                  <div class="settings-row-label" data-i18n="screen.stageUrlLabel">Посилання для сцени (планшет / ПК)</div>
+                  <div class="settings-row-desc" data-i18n="screen.stageUrlDesc">Відкрийте у браузері на сцені (з увімкненим LAN вище).</div>
+                </div>
+                <div class="overlay-url-row">
+                  <input id="stageUrlInput" class="overlay-url-input" type="text" readonly value="">
+                  <button id="copyStageUrlBtn" class="btn btn-secondary btn-xs" type="button" data-i18n="screen.copyUrl">Копіювати</button>
+                </div>
+              </div>
+
+              <div class="settings-card-row">
+                <div class="settings-row-info">
+                  <div class="settings-row-label" data-i18n="screen.stageDisplayLabel">Відображення</div>
+                </div>
+                <div class="stage-options-row">
+                  <label class="toggle-chip">
+                    <input id="stageShowNextToggle" type="checkbox" checked>
+                    <span data-i18n="screen.stageShowNext">Наступний вірш</span>
+                  </label>
+                  <label class="toggle-chip">
+                    <input id="stageShowClockToggle" type="checkbox" checked>
+                    <span data-i18n="screen.stageShowClock">Годинник</span>
+                  </label>
                 </div>
               </div>
             </div>

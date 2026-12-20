@@ -33,6 +33,14 @@
     arrowMode: 'both',
     hotkeys: Object.assign({}, Store.DEFAULT_HOTKEYS),
     projectorScreenMode: 'auto',
+    projectorAutoOpen: false,
+    overlayLayout: 'lower-third',
+    overlayLanEnabled: false,
+    overlayServerStatus: null,
+    stageConnected: false,
+    stageScreenMode: 'auto',
+    stageShowNext: true,
+    stageShowClock: true,
     moduleOverrides: {},
     activeBookId: 'JHN',
     activeChapter: 3,
@@ -174,11 +182,28 @@
     verseFontDecBtn: document.getElementById('verseFontDecBtn'),
     modulesManageList: document.getElementById('modulesManageList'),
     projectorTabStatus: document.getElementById('projectorTabStatus'),
+    screenTabDot: document.getElementById('screenTabDot'),
     tabOpenProjectorBtn: document.getElementById('tabOpenProjectorBtn'),
     closeProjectorBtn: document.getElementById('closeProjectorBtn'),
     projectorScreenRow: document.getElementById('projectorScreenRow'),
     projectorScreenSelect: document.getElementById('projectorScreenSelect'),
     refreshScreensBtn: document.getElementById('refreshScreensBtn'),
+    projectorAutoOpenRow: document.getElementById('projectorAutoOpenRow'),
+    projectorAutoOpenToggle: document.getElementById('projectorAutoOpenToggle'),
+    overlayUrlInput: document.getElementById('overlayUrlInput'),
+    copyOverlayUrlBtn: document.getElementById('copyOverlayUrlBtn'),
+    testOverlayBtn: document.getElementById('testOverlayBtn'),
+    overlayLanToggle: document.getElementById('overlayLanToggle'),
+    overlayLanDesc: document.getElementById('overlayLanDesc'),
+    stageTabStatus: document.getElementById('stageTabStatus'),
+    openStageBtn: document.getElementById('openStageBtn'),
+    closeStageBtn: document.getElementById('closeStageBtn'),
+    stageScreenRow: document.getElementById('stageScreenRow'),
+    stageScreenSelect: document.getElementById('stageScreenSelect'),
+    stageUrlInput: document.getElementById('stageUrlInput'),
+    copyStageUrlBtn: document.getElementById('copyStageUrlBtn'),
+    stageShowNextToggle: document.getElementById('stageShowNextToggle'),
+    stageShowClockToggle: document.getElementById('stageShowClockToggle'),
     hotkeysConfigList: document.getElementById('hotkeysConfigList'),
     arrowModeRow: document.getElementById('arrowModeRow'),
     resetHotkeysBtn: document.getElementById('resetHotkeysBtn'),
@@ -191,8 +216,6 @@
     exportConfigBtn: document.getElementById('exportConfigBtn'),
     importConfigBtn: document.getElementById('importConfigBtn'),
     importConfigInput: document.getElementById('importConfigInput'),
-    openProjectorBtn: document.getElementById('openProjectorBtn'),
-    openProjectorLabel: document.getElementById('openProjectorLabel'),
     prevChapterBtn: document.getElementById('prevChapterBtn'),
     nextChapterBtn: document.getElementById('nextChapterBtn'),
     openBookPickerBtn: document.getElementById('openBookPickerBtn'),
@@ -389,21 +412,9 @@
     return out;
   }
 
-  function copySlideText(slide) {
-    if (!slide) return;
-    var enriched = enrichSlideWithSecondary(slide);
-    var primaryBody = (Array.isArray(enriched.verses) && enriched.verses.length > 0)
-      ? formatVersesForCopy(enriched.verses)
-      : String(enriched.text || '').trim();
-    var textToCopy = primaryBody + (enriched.reference ? '\n\n' + enriched.reference : '');
-    if (enriched.secondary && enriched.secondary.text) {
-      var secNum = (enriched.secondary.verse != null) ? (enriched.secondary.verse + ' ') : '';
-      textToCopy = primaryBody +
-        '\n' + enriched.reference + ' ' + formatTranslationLabel(enriched.translation) +
-        '\n\n' + secNum + String(enriched.secondary.text || '').trim() +
-        '\n' + enriched.secondary.reference + ' ' + formatTranslationLabel(enriched.secondary.translation);
-    }
-    if (!textToCopy.trim()) return;
+  function copyPlainText(textToCopy, successMsg) {
+    var msg = successMsg || t('toast.copied');
+    if (!textToCopy || !String(textToCopy).trim()) return;
 
     function fallbackCopy() {
       var prevFocus = document.activeElement;
@@ -420,7 +431,7 @@
       try { ta.setSelectionRange(0, ta.value.length); } catch (e) {}
       try {
         if (document.execCommand('copy')) {
-          showToast(t('toast.copied'), 'success');
+          showToast(msg, 'success');
         }
       } catch (e) {}
       ta.remove();
@@ -432,7 +443,7 @@
     function webCopy() {
       if (navigator.clipboard && navigator.clipboard.writeText) {
         navigator.clipboard.writeText(textToCopy).then(function () {
-          showToast(t('toast.copied'), 'success');
+          showToast(msg, 'success');
         }).catch(fallbackCopy);
       } else {
         fallbackCopy();
@@ -443,7 +454,7 @@
     if (api && typeof api.copy_to_clipboard === 'function') {
       api.copy_to_clipboard(textToCopy).then(function (res) {
         if (res && res.ok) {
-          showToast(t('toast.copied'), 'success');
+          showToast(msg, 'success');
         } else {
           webCopy();
         }
@@ -451,6 +462,23 @@
     } else {
       webCopy();
     }
+  }
+
+  function copySlideText(slide) {
+    if (!slide) return;
+    var enriched = enrichSlideWithSecondary(slide);
+    var primaryBody = (Array.isArray(enriched.verses) && enriched.verses.length > 0)
+      ? formatVersesForCopy(enriched.verses)
+      : String(enriched.text || '').trim();
+    var textToCopy = primaryBody + (enriched.reference ? '\n\n' + enriched.reference : '');
+    if (enriched.secondary && enriched.secondary.text) {
+      var secNum = (enriched.secondary.verse != null) ? (enriched.secondary.verse + ' ') : '';
+      textToCopy = primaryBody +
+        '\n' + enriched.reference + ' ' + formatTranslationLabel(enriched.translation) +
+        '\n\n' + secNum + String(enriched.secondary.text || '').trim() +
+        '\n' + enriched.secondary.reference + ' ' + formatTranslationLabel(enriched.secondary.translation);
+    }
+    copyPlainText(textToCopy, t('toast.copied'));
   }
 
   function highlightText(rawText, query, fuzzyMode) {
@@ -532,6 +560,12 @@
       arrowMode: state.arrowMode || 'both',
       hotkeys: state.hotkeys || Store.DEFAULT_HOTKEYS,
       projectorScreenMode: state.projectorScreenMode || 'auto',
+      projectorAutoOpen: !!state.projectorAutoOpen,
+      overlayLayout: state.overlayLayout === 'fullscreen' ? 'fullscreen' : 'lower-third',
+      overlayLanEnabled: !!state.overlayLanEnabled,
+      stageScreenMode: state.stageScreenMode || 'auto',
+      stageShowNext: state.stageShowNext !== false,
+      stageShowClock: state.stageShowClock !== false,
       moduleOverrides: state.moduleOverrides || {},
       pinned: state.pinned,
       history: state.history,
@@ -560,14 +594,130 @@
     }
   });
 
+  var hasTriedAutoOpenProjector = false;
+  var stageWindow = null;
+
+  function buildLivePayloadForBroadcast() {
+    var payload = Object.assign({}, state.live);
+    var nextVerse = null;
+    try {
+      var mod = getActiveModule();
+      if (mod && state.live && state.live.bookId && state.live.reference) {
+        var next = Parser.stepVerse(mod, state.live, 1);
+        if (next && next.text) {
+          nextVerse = {
+            reference: next.reference || '',
+            text: String(next.text || '')
+          };
+        }
+      }
+    } catch (e) {}
+    payload.nextVerse = nextVerse;
+    return payload;
+  }
+
+  function getStageUrl() {
+    var st = state.overlayServerStatus;
+    if (state.overlayLanEnabled && st && st.stageLanUrl) return st.stageLanUrl;
+    if (st && st.stageLocalUrl) return st.stageLocalUrl;
+    return window.location.origin + '/stage.html';
+  }
+
+  function setStageConnected(connected) {
+    state.stageConnected = !!connected;
+    if (el.stageTabStatus) {
+      el.stageTabStatus.textContent = connected ? t('proj.statusOn') : t('proj.statusOff');
+      el.stageTabStatus.classList.toggle('is-connected', !!connected);
+    }
+    if (el.openStageBtn) {
+      el.openStageBtn.classList.toggle('hidden', !!connected);
+    }
+    if (el.closeStageBtn) {
+      el.closeStageBtn.classList.toggle('hidden', !connected);
+    }
+  }
+
+  function sanitizeThemeForOverlay(theme) {
+    if (!theme || typeof theme !== 'object') return {};
+    var copy = Object.assign({}, theme);
+    delete copy.bgImageDataUrl;
+    return copy;
+  }
+
+  function pushOverlayStateToServer(partial) {
+    try {
+      fetch('/api/live', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(partial || {})
+      }).catch(function () {});
+    } catch (e) {}
+  }
+
+  function getOverlayUrl() {
+    var st = state.overlayServerStatus;
+    if (state.overlayLanEnabled && st && st.lanUrl) return st.lanUrl;
+    if (st && st.localUrl) return st.localUrl;
+    return window.location.origin + '/overlay.html';
+  }
+
+  function renderOverlayControls() {
+    document.querySelectorAll('[data-overlay-layout]').forEach(function (btn) {
+      var isActive = btn.getAttribute('data-overlay-layout') === (state.overlayLayout || 'lower-third');
+      btn.classList.toggle('active', isActive);
+    });
+    if (el.overlayLanToggle) {
+      el.overlayLanToggle.checked = !!state.overlayLanEnabled;
+    }
+    if (el.overlayUrlInput) {
+      el.overlayUrlInput.value = getOverlayUrl();
+    }
+    if (el.projectorAutoOpenToggle) {
+      el.projectorAutoOpenToggle.checked = !!state.projectorAutoOpen;
+    }
+    if (el.stageUrlInput) {
+      el.stageUrlInput.value = getStageUrl();
+    }
+    if (el.stageShowNextToggle) {
+      el.stageShowNextToggle.checked = state.stageShowNext !== false;
+    }
+    if (el.stageShowClockToggle) {
+      el.stageShowClockToggle.checked = state.stageShowClock !== false;
+    }
+  }
+
+  function syncOverlayServerStatus(applyDesired) {
+    var req;
+    if (applyDesired && state.overlayLanEnabled) {
+      req = fetch('/api/overlay-server', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ enabled: true })
+      });
+    } else {
+      req = fetch('/api/overlay-server', { cache: 'no-store' });
+    }
+    req.then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (res) {
+        if (!res) return;
+        state.overlayServerStatus = res;
+        if (applyDesired && state.overlayLanEnabled && !res.lanEnabled) {
+          state.overlayLanEnabled = false;
+          showToast(t('screen.lanError'), 'error');
+        } else if (res.error) {
+          showToast(t('screen.lanError'), 'error');
+        }
+        renderOverlayControls();
+      })
+      .catch(function () {
+        renderOverlayControls();
+      });
+  }
+
   function setProjectorConnected(connected) {
     state.projectorConnected = connected;
-    el.openProjectorBtn.classList.toggle('connected', connected);
-    el.openProjectorBtn.title = connected
-      ? t('topbar.projectorActiveTitle')
-      : t('topbar.projectorOpenTitle');
-    if (el.openProjectorLabel) {
-      el.openProjectorLabel.textContent = t('topbar.projector');
+    if (el.screenTabDot) {
+      el.screenTabDot.classList.toggle('is-connected', connected);
     }
     if (el.projectorTabStatus) {
       el.projectorTabStatus.textContent = connected ? t('proj.statusOn') : t('proj.statusOff');
@@ -583,10 +733,12 @@
 
   function pushLiveToProjector() {
     sync.send({ type: 'LIVE_STATE', state: state.live });
+    pushOverlayStateToServer({ live: buildLivePayloadForBroadcast() });
   }
 
   function pushThemeToProjector() {
     sync.send({ type: 'THEME_STATE', theme: state.theme });
+    pushOverlayStateToServer({ theme: sanitizeThemeForOverlay(state.theme) });
   }
 
   function pushHotkeysToProjector() {
@@ -605,6 +757,8 @@
     if (typeof api.get_screens !== 'function' || !el.projectorScreenSelect) return;
     api.get_screens().then(function (screens) {
       if (el.projectorScreenRow) el.projectorScreenRow.classList.remove('hidden');
+      if (el.projectorAutoOpenRow) el.projectorAutoOpenRow.classList.remove('hidden');
+      if (el.projectorAutoOpenToggle) el.projectorAutoOpenToggle.checked = !!state.projectorAutoOpen;
       var opts = [{ value: 'auto', label: t('proj.screenAuto') }];
       if (Array.isArray(screens)) {
         screens.forEach(function (s, idx) {
@@ -626,6 +780,25 @@
       el.projectorScreenSelect.innerHTML = opts.map(function (o) {
         return '<option value="' + escapeHtml(o.value) + '"' + (o.value === curMode ? ' selected' : '') + '>' + escapeHtml(o.label) + '</option>';
       }).join('');
+
+      if (el.stageScreenSelect) {
+        if (el.stageScreenRow) el.stageScreenRow.classList.remove('hidden');
+        var curStageMode = state.stageScreenMode || 'auto';
+        if (!opts.some(function (o) { return o.value === curStageMode; })) {
+          curStageMode = 'auto';
+          state.stageScreenMode = 'auto';
+        }
+        el.stageScreenSelect.innerHTML = opts.map(function (o) {
+          return '<option value="' + escapeHtml(o.value) + '"' + (o.value === curStageMode ? ' selected' : '') + '>' + escapeHtml(o.label) + '</option>';
+        }).join('');
+      }
+
+      if (!hasTriedAutoOpenProjector) {
+        hasTriedAutoOpenProjector = true;
+        if (state.projectorAutoOpen && !state.projectorConnected && Array.isArray(screens) && screens.length >= 2) {
+          openProjector();
+        }
+      }
     }).catch(function () {});
   }
 
@@ -757,6 +930,57 @@
     projectorWindow = null;
     setProjectorConnected(false);
   };
+  window.BibleApp.onNativeStageClosed = function () {
+    stageWindow = null;
+    setStageConnected(false);
+  };
+
+  function openStage() {
+    var api = getNativeApi();
+    if (api && typeof api.open_stage === 'function') {
+      api.open_stage(state.stageScreenMode || 'auto').then(function () {
+        setStageConnected(true);
+        pushOverlayStateToServer({
+          live: buildLivePayloadForBroadcast(),
+          stage: { showNext: state.stageShowNext !== false, showClock: state.stageShowClock !== false }
+        });
+      }).catch(function () {
+        showToast(t('toast.projectorError'), 'error');
+      });
+      return;
+    }
+
+    if (stageWindow && !stageWindow.closed) {
+      stageWindow.focus();
+      setStageConnected(true);
+      return;
+    }
+    stageWindow = window.open(
+      'stage.html',
+      'churchBibleStage',
+      'width=1280,height=720,menubar=no,toolbar=no,location=no,status=no'
+    );
+    if (!stageWindow) {
+      showToast(t('toast.popupBlocked'), 'error');
+      return;
+    }
+    setStageConnected(true);
+    pushOverlayStateToServer({
+      live: buildLivePayloadForBroadcast(),
+      stage: { showNext: state.stageShowNext !== false, showClock: state.stageShowClock !== false }
+    });
+  }
+
+  function closeStage() {
+    var api = getNativeApi();
+    if (api && typeof api.close_stage === 'function') {
+      api.close_stage().catch(function () {});
+    } else if (stageWindow && !stageWindow.closed) {
+      try { stageWindow.close(); } catch (e) {}
+      stageWindow = null;
+    }
+    setStageConnected(false);
+  }
 
   function openProjector() {
     var api = getNativeApi();
@@ -4456,6 +4680,12 @@
         arrowMode: state.arrowMode,
         hotkeys: state.hotkeys,
         projectorScreenMode: state.projectorScreenMode,
+        projectorAutoOpen: !!state.projectorAutoOpen,
+        overlayLayout: state.overlayLayout || 'lower-third',
+        overlayLanEnabled: !!state.overlayLanEnabled,
+        stageScreenMode: state.stageScreenMode || 'auto',
+        stageShowNext: state.stageShowNext !== false,
+        stageShowClock: state.stageShowClock !== false,
         activeModuleId: state.activeModuleId || null,
         secondaryModuleId: state.secondaryModuleId || null,
         lastSecondaryModuleId: state.lastSecondaryModuleId || null,
@@ -4510,6 +4740,12 @@
           if (cfg.arrowMode) state.arrowMode = cfg.arrowMode;
           if (cfg.hotkeys && typeof cfg.hotkeys === 'object') state.hotkeys = Object.assign({}, Store.DEFAULT_HOTKEYS, cfg.hotkeys);
           if (cfg.projectorScreenMode) state.projectorScreenMode = cfg.projectorScreenMode;
+          if (typeof cfg.projectorAutoOpen === 'boolean') state.projectorAutoOpen = cfg.projectorAutoOpen;
+          if (cfg.overlayLayout === 'fullscreen' || cfg.overlayLayout === 'lower-third') state.overlayLayout = cfg.overlayLayout;
+          if (typeof cfg.overlayLanEnabled === 'boolean') state.overlayLanEnabled = cfg.overlayLanEnabled;
+          if (cfg.stageScreenMode) state.stageScreenMode = cfg.stageScreenMode;
+          if (typeof cfg.stageShowNext === 'boolean') state.stageShowNext = cfg.stageShowNext;
+          if (typeof cfg.stageShowClock === 'boolean') state.stageShowClock = cfg.stageShowClock;
           if (cfg.activeModuleId && state.modules.some(function (m) { return m.id === cfg.activeModuleId; })) {
             state.activeModuleId = cfg.activeModuleId;
           }
@@ -4557,7 +4793,109 @@
     });
   }
 
-  el.openProjectorBtn.addEventListener('click', openProjector);
+  if (el.projectorAutoOpenToggle) {
+    el.projectorAutoOpenToggle.addEventListener('change', function () {
+      state.projectorAutoOpen = !!el.projectorAutoOpenToggle.checked;
+      persistState();
+    });
+  }
+
+  document.querySelectorAll('[data-overlay-layout]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var layout = btn.getAttribute('data-overlay-layout') === 'fullscreen' ? 'fullscreen' : 'lower-third';
+      state.overlayLayout = layout;
+      persistState();
+      renderOverlayControls();
+      pushOverlayStateToServer({ overlay: { layout: layout } });
+    });
+  });
+
+  if (el.copyOverlayUrlBtn) {
+    el.copyOverlayUrlBtn.addEventListener('click', function () {
+      var url = (el.overlayUrlInput && el.overlayUrlInput.value) || getOverlayUrl();
+      copyPlainText(url, t('screen.urlCopied'));
+    });
+  }
+
+  if (el.testOverlayBtn) {
+    el.testOverlayBtn.addEventListener('click', function () {
+      var baseUrl = (el.overlayUrlInput && el.overlayUrlInput.value) || getOverlayUrl();
+      var previewUrl = baseUrl + (baseUrl.indexOf('?') === -1 ? '?preview=1' : '&preview=1');
+      var api = getNativeApi();
+      if (api && typeof api.open_overlay_preview === 'function') {
+        api.open_overlay_preview(previewUrl).catch(function () {
+          window.open(previewUrl, '_blank', 'noopener');
+        });
+      } else {
+        window.open(previewUrl, '_blank', 'noopener');
+      }
+    });
+  }
+
+  if (el.overlayLanToggle) {
+    el.overlayLanToggle.addEventListener('change', function () {
+      var desired = !!el.overlayLanToggle.checked;
+      state.overlayLanEnabled = desired;
+      persistState();
+      fetch('/api/overlay-server', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ enabled: desired })
+      })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (res) {
+          if (!res) throw new Error('overlay-server');
+          state.overlayServerStatus = res;
+          if (desired && !res.lanEnabled) {
+            state.overlayLanEnabled = false;
+            persistState();
+            showToast(t('screen.lanError'), 'error');
+          }
+          renderOverlayControls();
+        })
+        .catch(function () {
+          state.overlayLanEnabled = !desired;
+          persistState();
+          renderOverlayControls();
+          showToast(t('screen.lanError'), 'error');
+        });
+    });
+  }
+
+  if (el.openStageBtn) {
+    el.openStageBtn.addEventListener('click', openStage);
+  }
+  if (el.closeStageBtn) {
+    el.closeStageBtn.addEventListener('click', closeStage);
+  }
+  if (el.stageScreenSelect) {
+    el.stageScreenSelect.addEventListener('change', function () {
+      state.stageScreenMode = el.stageScreenSelect.value || 'auto';
+      persistState();
+      el.stageScreenSelect.blur();
+    });
+  }
+  if (el.copyStageUrlBtn) {
+    el.copyStageUrlBtn.addEventListener('click', function () {
+      var url = (el.stageUrlInput && el.stageUrlInput.value) || getStageUrl();
+      copyPlainText(url, t('screen.urlCopied'));
+    });
+  }
+  if (el.stageShowNextToggle) {
+    el.stageShowNextToggle.addEventListener('change', function () {
+      state.stageShowNext = !!el.stageShowNextToggle.checked;
+      persistState();
+      pushOverlayStateToServer({ stage: { showNext: state.stageShowNext, showClock: state.stageShowClock !== false } });
+    });
+  }
+  if (el.stageShowClockToggle) {
+    el.stageShowClockToggle.addEventListener('change', function () {
+      state.stageShowClock = !!el.stageShowClockToggle.checked;
+      persistState();
+      pushOverlayStateToServer({ stage: { showNext: state.stageShowNext !== false, showClock: state.stageShowClock } });
+    });
+  }
+
   if (el.tabOpenProjectorBtn) {
     el.tabOpenProjectorBtn.addEventListener('click', openProjector);
   }
@@ -5846,11 +6184,15 @@
     closeModuleDropdown();
   });
 
-  // Monitor if projector window gets closed
+  // Monitor if projector/stage windows get closed
   window.setInterval(function () {
     if (projectorWindow && projectorWindow.closed) {
       projectorWindow = null;
       setProjectorConnected(false);
+    }
+    if (stageWindow && stageWindow.closed) {
+      stageWindow = null;
+      setStageConnected(false);
     }
   }, 1500);
 
@@ -5872,6 +6214,12 @@
     if (saved.arrowMode) state.arrowMode = saved.arrowMode;
     if (saved.hotkeys && typeof saved.hotkeys === 'object') state.hotkeys = Object.assign({}, Store.DEFAULT_HOTKEYS, saved.hotkeys);
     if (saved.projectorScreenMode) state.projectorScreenMode = saved.projectorScreenMode;
+    if (typeof saved.projectorAutoOpen === 'boolean') state.projectorAutoOpen = saved.projectorAutoOpen;
+    if (saved.overlayLayout === 'fullscreen' || saved.overlayLayout === 'lower-third') state.overlayLayout = saved.overlayLayout;
+    if (typeof saved.overlayLanEnabled === 'boolean') state.overlayLanEnabled = saved.overlayLanEnabled;
+    if (saved.stageScreenMode) state.stageScreenMode = saved.stageScreenMode;
+    if (typeof saved.stageShowNext === 'boolean') state.stageShowNext = saved.stageShowNext;
+    if (typeof saved.stageShowClock === 'boolean') state.stageShowClock = saved.stageShowClock;
     if (saved.moduleOverrides && typeof saved.moduleOverrides === 'object') state.moduleOverrides = saved.moduleOverrides;
     if (Array.isArray(saved.pinned)) state.pinned = saved.pinned.slice(0, MAX_PINNED);
     else if (Array.isArray(saved.playlist)) state.pinned = saved.playlist.slice(0, MAX_PINNED);
@@ -5957,6 +6305,14 @@
         }
 
         renderMonitors();
+        renderOverlayControls();
+        pushOverlayStateToServer({
+          live: buildLivePayloadForBroadcast(),
+          theme: sanitizeThemeForOverlay(state.theme),
+          overlay: { layout: state.overlayLayout || 'lower-third' },
+          stage: { showNext: state.stageShowNext !== false, showClock: state.stageShowClock !== false }
+        });
+        syncOverlayServerStatus(true);
         refreshNativeScreens();
         sync.send({ type: 'PING' });
       });
