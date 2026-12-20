@@ -56,6 +56,14 @@
   var currentArrowMode = 'both';
   var lastRenderedKey = '';
   var cursorTimer = null;
+  var fadeTimer = null;
+
+  function clearFadeTimer() {
+    if (fadeTimer) {
+      window.clearTimeout(fadeTimer);
+      fadeTimer = null;
+    }
+  }
 
   function escapeHtml(str) {
     return String(str || '')
@@ -81,7 +89,10 @@
     if (!slide || !slide.secondary) return false;
     var chDiff = slide.secondary.chapter != null && slide.chapter != null && Number(slide.secondary.chapter) !== Number(slide.chapter);
     var vDiff = slide.secondary.verse != null && slide.verseStart != null && Number(slide.secondary.verse) !== Number(slide.verseStart);
-    return chDiff || vDiff;
+    var pEnd = slide.verseEnd != null ? Number(slide.verseEnd) : Number(slide.verseStart);
+    var sEnd = slide.secondary.verseEnd != null ? Number(slide.secondary.verseEnd) : Number(slide.secondary.verse);
+    var endDiff = !isNaN(pEnd) && !isNaN(sEnd) && sEnd !== pEnd;
+    return chDiff || vDiff || endDiff;
   }
 
   function buildVerseHtml(slide) {
@@ -336,8 +347,11 @@
       return;
     }
     lastRenderedKey = renderKey;
+    clearFadeTimer();
 
     if (!hasContent) {
+      verseText.classList.remove('fading');
+      referenceBar.classList.remove('fading');
       verseText.innerHTML = '';
       referenceBar.style.display = '';
       referenceText.textContent = '';
@@ -359,7 +373,8 @@
     verseText.classList.add('fading');
     referenceBar.classList.add('fading');
 
-    window.setTimeout(function () {
+    fadeTimer = window.setTimeout(function () {
+      fadeTimer = null;
       verseText.innerHTML = buildVerseHtml(currentLive);
       applyRefDisplay();
       fitText();

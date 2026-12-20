@@ -45,6 +45,7 @@
   <script src="./sample-uk.js"></script>
   <script src="./sample-en.js"></script>
   <script src="../js/referenceParser.js"></script>
+  <script src="../js/versification.js"></script>
   <script src="../js/i18n.js"></script>
   <script src="../js/tour.js"></script>
   <script>
@@ -499,6 +500,166 @@
         I18n.setLang('uk');
         var ukSteps = Tour.getSteps();
         assertTrue(ukSteps[0].bodyHtml.indexOf('Прев’ю') !== -1, 'UK тур має містити "Прев’ю"');
+      });
+
+      test('Версифікація: Псалми 9-10, 23, 51, 113-116, 146-147 (CUV/KJV/SYN/Хоменко)', function () {
+        var Vers = window.BibleApp.Versification;
+        assertTrue(!!Vers, 'Versification модуль має бути доступний');
+
+        function mkCh(maxV) {
+          var o = {};
+          for (var i = 1; i <= maxV; i++) o[String(i)] = 'v' + i;
+          return o;
+        }
+        function mkMod(id, psaSpec, extraBooks) {
+          var psaChs = {};
+          Object.keys(psaSpec).forEach(function (k) { psaChs[k] = mkCh(psaSpec[k]); });
+          var books = [{ id: 'PSA', name: 'PSA', chapters: psaChs }];
+          if (extraBooks) books = books.concat(extraBooks);
+          return { id: id, books: books };
+        }
+
+        var cuv = mkMod('cuv', { 9: 21, 10: 18, 22: 32, 23: 6, 51: 21, 113: 9, 114: 8, 115: 18, 116: 19, 146: 10, 147: 20 });
+        var kjv = mkMod('kjv', { 9: 20, 10: 18, 22: 31, 23: 6, 51: 19, 113: 9, 114: 8, 115: 18, 116: 19, 146: 10, 147: 20 });
+        var syn = mkMod('syn', { 9: 39, 10: 7, 22: 6, 23: 10, 50: 21, 51: 11, 113: 26, 114: 9, 115: 10, 116: 2, 146: 11, 147: 9 });
+        var khom = mkMod('khom', { 9: 21, 10: 7, 22: 6, 23: 10, 50: 21, 51: 11, 113: 8, 114: 18, 115: 19, 116: 2, 146: 11, 147: 9 });
+
+        var r = Vers.resolveVerse(cuv, syn, 'PSA', 10, 1);
+        assertEqual(r.chapter, 9); assertEqual(r.verseStart, 22);
+        r = Vers.resolveVerse(syn, cuv, 'PSA', 9, 39);
+        assertEqual(r.chapter, 10); assertEqual(r.verseStart, 18);
+        r = Vers.resolveVerse(kjv, syn, 'PSA', 9, 1);
+        assertEqual(r.chapter, 9); assertEqual(r.verseStart, 2);
+        r = Vers.resolveVerse(syn, kjv, 'PSA', 9, 1);
+        assertEqual(r.headerOnly, true);
+
+        r = Vers.resolveVerse(syn, kjv, 'PSA', 50, 1);
+        assertEqual(r.headerOnly, true);
+        r = Vers.resolveVerse(kjv, syn, 'PSA', 51, 1);
+        assertEqual(r.chapter, 50); assertEqual(r.verseStart, 3);
+
+        r = Vers.resolveVerse(cuv, syn, 'PSA', 114, 1);
+        assertEqual(r.chapter, 113); assertEqual(r.verseStart, 1);
+        r = Vers.resolveVerse(cuv, syn, 'PSA', 115, 1);
+        assertEqual(r.chapter, 113); assertEqual(r.verseStart, 9);
+        r = Vers.resolveVerse(cuv, syn, 'PSA', 116, 1);
+        assertEqual(r.chapter, 114); assertEqual(r.verseStart, 1);
+        r = Vers.resolveVerse(cuv, syn, 'PSA', 116, 10);
+        assertEqual(r.chapter, 115); assertEqual(r.verseStart, 1);
+        r = Vers.resolveVerse(syn, cuv, 'PSA', 115, 1);
+        assertEqual(r.chapter, 116); assertEqual(r.verseStart, 10);
+        r = Vers.resolveVerse(khom, cuv, 'PSA', 114, 1);
+        assertEqual(r.chapter, 115); assertEqual(r.verseStart, 1);
+
+        r = Vers.resolveVerse(cuv, syn, 'PSA', 147, 1);
+        assertEqual(r.chapter, 146); assertEqual(r.verseStart, 1);
+        r = Vers.resolveVerse(cuv, syn, 'PSA', 147, 12);
+        assertEqual(r.chapter, 147); assertEqual(r.verseStart, 1);
+        r = Vers.resolveVerse(syn, cuv, 'PSA', 147, 9);
+        assertEqual(r.chapter, 147); assertEqual(r.verseStart, 20);
+
+        var pos = Vers.resolvePosition(syn, kjv, 'PSA', 50, 1);
+        assertEqual(pos.chapter, 51); assertEqual(pos.verseStart, 1);
+      });
+
+      test('Версифікація: не-Псалми (Йоїл, Малахія, Йов, Буття, Вихід з прогалиною, Рим, 2 Кор, 3 Ів, Дії, Об)', function () {
+        var Vers = window.BibleApp.Versification;
+        function mkCh(maxV, skipV) {
+          var o = {};
+          for (var i = 1; i <= maxV; i++) {
+            if (i !== skipV) o[String(i)] = 'v' + i;
+          }
+          return o;
+        }
+        var cuv = {
+          id: 'cuv',
+          books: [
+            { id: 'JOL', chapters: { 2: mkCh(27), 3: mkCh(5), 4: mkCh(21) } },
+            { id: 'MAL', chapters: { 3: mkCh(24) } },
+            { id: 'JOB', chapters: { 39: mkCh(30), 40: mkCh(32), 41: mkCh(26) } },
+            { id: 'GEN', chapters: { 31: mkCh(54), 32: mkCh(33) } },
+            { id: 'EXO', chapters: { 7: mkCh(29), 8: mkCh(28), 21: mkCh(37, 16), 22: mkCh(30) } },
+            { id: 'ROM', chapters: { 14: mkCh(23), 16: mkCh(27) } },
+            { id: '2CO', chapters: { 13: mkCh(13) } },
+            { id: '3JN', chapters: { 1: mkCh(15) } },
+            { id: 'ACT', chapters: { 19: mkCh(40) } },
+            { id: 'REV', chapters: { 12: mkCh(18), 13: mkCh(18) } }
+          ]
+        };
+        var syn = {
+          id: 'syn',
+          books: [
+            { id: 'JOL', chapters: { 2: mkCh(32), 3: mkCh(21) } },
+            { id: 'MAL', chapters: { 3: mkCh(18), 4: mkCh(6) } },
+            { id: 'JOB', chapters: { 39: mkCh(35), 40: mkCh(27), 41: mkCh(26) } },
+            { id: 'GEN', chapters: { 31: mkCh(55), 32: mkCh(32) } },
+            { id: 'EXO', chapters: { 7: mkCh(25), 8: mkCh(32), 21: mkCh(36), 22: mkCh(31) } },
+            { id: 'ROM', chapters: { 14: mkCh(26), 16: mkCh(24) } },
+            { id: '2CO', chapters: { 13: mkCh(13) } },
+            { id: '3JN', chapters: { 1: mkCh(15) } },
+            { id: 'ACT', chapters: { 19: mkCh(40) } },
+            { id: 'REV', chapters: { 12: mkCh(17), 13: mkCh(18) } }
+          ]
+        };
+        var kjv = {
+          id: 'kjv',
+          books: [
+            { id: 'JOL', chapters: { 2: mkCh(32), 3: mkCh(21) } },
+            { id: 'MAL', chapters: { 3: mkCh(18), 4: mkCh(6) } },
+            { id: 'JOB', chapters: { 39: mkCh(30), 40: mkCh(24), 41: mkCh(34) } },
+            { id: 'EXO', chapters: { 21: mkCh(36), 22: mkCh(31) } },
+            { id: 'ROM', chapters: { 14: mkCh(23), 16: mkCh(27) } },
+            { id: '2CO', chapters: { 13: mkCh(14) } },
+            { id: '3JN', chapters: { 1: mkCh(14) } },
+            { id: 'ACT', chapters: { 19: mkCh(41) } },
+            { id: 'REV', chapters: { 12: mkCh(17), 13: mkCh(18) } }
+          ]
+        };
+
+        var r = Vers.resolveVerse(cuv, syn, 'JOL', 3, 1);
+        assertEqual(r.chapter, 2); assertEqual(r.verseStart, 28);
+        r = Vers.resolveVerse(cuv, syn, 'JOL', 4, 1);
+        assertEqual(r.chapter, 3); assertEqual(r.verseStart, 1);
+        r = Vers.resolveVerse(syn, cuv, 'JOL', 2, 28);
+        assertEqual(r.chapter, 3); assertEqual(r.verseStart, 1);
+
+        r = Vers.resolveVerse(cuv, syn, 'MAL', 3, 19);
+        assertEqual(r.chapter, 4); assertEqual(r.verseStart, 1);
+        r = Vers.resolveVerse(syn, cuv, 'MAL', 4, 6);
+        assertEqual(r.chapter, 3); assertEqual(r.verseStart, 24);
+
+        r = Vers.resolveVerse(cuv, syn, 'JOB', 40, 1);
+        assertEqual(r.chapter, 39); assertEqual(r.verseStart, 31);
+        r = Vers.resolveVerse(cuv, kjv, 'JOB', 40, 25);
+        assertEqual(r.chapter, 41); assertEqual(r.verseStart, 1);
+        r = Vers.resolveVerse(syn, kjv, 'JOB', 40, 20);
+        assertEqual(r.chapter, 41); assertEqual(r.verseStart, 1);
+        r = Vers.resolveVerse(syn, kjv, 'JOB', 40, 25);
+        assertEqual(r.chapter, 41); assertEqual(r.verseStart, 6);
+
+        r = Vers.resolveVerse(cuv, syn, 'GEN', 32, 1);
+        assertEqual(r.chapter, 31); assertEqual(r.verseStart, 55);
+        r = Vers.resolveVerse(cuv, syn, 'EXO', 7, 26);
+        assertEqual(r.chapter, 8); assertEqual(r.verseStart, 1);
+        r = Vers.resolveVerse(cuv, syn, 'EXO', 21, 37);
+        assertEqual(r.chapter, 22); assertEqual(r.verseStart, 1);
+
+        r = Vers.resolveVerse(syn, cuv, 'ROM', 14, 24);
+        assertEqual(r.chapter, 16); assertEqual(r.verseStart, 25);
+        r = Vers.resolveVerse(cuv, syn, 'ROM', 16, 27);
+        assertEqual(r.chapter, 14); assertEqual(r.verseStart, 26);
+
+        r = Vers.resolveVerse(cuv, kjv, '2CO', 13, 12);
+        assertEqual(r.chapter, 13); assertEqual(r.verseStart, 12); assertEqual(r.verseEnd, 13);
+        r = Vers.resolveVerse(cuv, kjv, '2CO', 13, 13);
+        assertEqual(r.chapter, 13); assertEqual(r.verseStart, 14); assertEqual(r.verseEnd, 14);
+
+        r = Vers.resolveVerse(kjv, cuv, '3JN', 1, 14);
+        assertEqual(r.chapter, 1); assertEqual(r.verseStart, 14); assertEqual(r.verseEnd, 15);
+        r = Vers.resolveVerse(cuv, kjv, 'ACT', 19, 40);
+        assertEqual(r.chapter, 19); assertEqual(r.verseStart, 40); assertEqual(r.verseEnd, 41);
+        r = Vers.resolveVerse(cuv, syn, 'REV', 12, 18);
+        assertEqual(r.chapter, 13); assertEqual(r.verseStart, 1);
       });
 
       summaryEl.textContent = 'Результат: ' + passed + ' пройдено, ' + failed + ' помилок.';

@@ -382,6 +382,9 @@
       'toast.copied': 'Скопійовано в буфер обміну',
       'toast.verseSelectLimit': 'Можна обрати до {n} віршів одночасно.',
       'toast.dualSingleVerseOnly': 'У режимі паралельного перекладу можна обрати лише 1 вірш — щоб обидва переклади читабельно вмістились на екрані.',
+      'toast.bgLoadError': 'Не вдалося завантажити зображення фону.',
+      'error.backendOfflineTitle': 'Локальний сервер перекладів недоступний',
+      'error.backendOfflineBody': 'Запустіть програму через Bible Plus.exe або dev_web.bat (не відкривайте index.html напряму як файл).',
 
       'tour.stepBadge': 'Крок {cur} з {total}',
       'tour.dotAria': 'Крок {n}',
@@ -795,6 +798,9 @@
       'toast.copied': 'Copied to clipboard',
       'toast.verseSelectLimit': 'You can select up to {n} verses at once.',
       'toast.dualSingleVerseOnly': 'Only 1 verse can be selected in parallel translation mode so both translations fit readably on screen.',
+      'toast.bgLoadError': 'Failed to load background image.',
+      'error.backendOfflineTitle': 'Local translation server is unavailable',
+      'error.backendOfflineBody': 'Launch the app via Bible Plus.exe or dev_web.bat (do not open index.html directly as a file).',
 
       'tour.stepBadge': 'Step {cur} of {total}',
       'tour.dotAria': 'Step {n}',

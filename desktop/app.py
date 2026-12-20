@@ -4,6 +4,7 @@ from ctypes import wintypes
 import functools
 import json
 import os
+import posixpath
 import shutil
 import sys
 import threading
@@ -18,6 +19,7 @@ import webview
 from bible_library import BibleLibrary, OnlineCatalog
 
 DEFAULT_PORT = 17820
+MAX_REQUEST_BODY_BYTES = 50 * 1024 * 1024
 APP_TITLE = "Bible Plus"
 PROJECTOR_TITLE = "Проєктор — Bible Plus"
 
@@ -292,6 +294,10 @@ def get_storage_dir() -> Path:
     return storage
 
 
+class PayloadTooLargeError(Exception):
+    pass
+
+
 class QuietStaticHandler(SimpleHTTPRequestHandler):
     library: BibleLibrary | None = None
     catalog: OnlineCatalog | None = None
@@ -313,9 +319,63 @@ class QuietStaticHandler(SimpleHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(raw)
 
+    def _allowed_hosts(self) -> set[str]:
+        port = self.server.server_address[1]
+        return {f"127.0.0.1:{port}", f"localhost:{port}"}
+
+    def _check_request_origin(self, require_strict: bool) -> bool:
+        allowed = self._allowed_hosts()
+        host = (self.headers.get("Host") or "").strip().lower()
+        if host and host not in allowed:
+            return False
+
+        origin = self.headers.get("Origin")
+        if origin is not None:
+            origin_clean = origin.strip()
+            if origin_clean.lower() == "null":
+                return False
+            parsed = urllib.parse.urlparse(origin_clean)
+            if parsed.scheme.lower() != "http" or parsed.netloc.lower() not in allowed:
+                return False
+            return True
+
+        if require_strict:
+            referer = self.headers.get("Referer")
+            if referer is not None:
+                parsed_ref = urllib.parse.urlparse(referer.strip())
+                if parsed_ref.scheme.lower() != "http" or parsed_ref.netloc.lower() not in allowed:
+                    return False
+        return True
+
+    def _is_allowed_static_path(self, raw_path: str) -> bool:
+        unquoted = urllib.parse.unquote(raw_path or "")
+        if "\x00" in unquoted or "\\" in unquoted:
+            return False
+        raw_parts = [p for p in unquoted.split("/") if p]
+        if ".." in raw_parts:
+            return False
+        norm = posixpath.normpath(unquoted)
+        if not norm.startswith("/"):
+            norm = "/" + norm
+        if norm in ("/", "/index.html", "/projector.html"):
+            return True
+        if norm.startswith(("/css/", "/js/")):
+            return True
+        if not getattr(sys, "frozen", False) and norm.startswith("/tests/"):
+            return True
+        return False
+
     def _read_body_bytes(self) -> bytes:
-        length = int(self.headers.get("Content-Length") or "0")
-        if length <= 0:
+        raw_len = (self.headers.get("Content-Length") or "0").strip()
+        try:
+            length = int(raw_len)
+        except ValueError as exc:
+            raise ValueError("Invalid Content-Length") from exc
+        if length < 0:
+            raise ValueError("Invalid Content-Length")
+        if length > MAX_REQUEST_BODY_BYTES:
+            raise PayloadTooLargeError("Request body exceeds 50 MB limit")
+        if length == 0:
             return b""
         return self.rfile.read(length)
 
@@ -325,10 +385,25 @@ class QuietStaticHandler(SimpleHTTPRequestHandler):
             return {}
         return json.loads(raw.decode("utf-8"))
 
+    def do_HEAD(self):
+        parsed_url = urllib.parse.urlparse(self.path)
+        path = parsed_url.path
+        if not self._check_request_origin(require_strict=False):
+            return self.send_error(403, "Forbidden origin")
+        if path.startswith("/api/") or not self._is_allowed_static_path(path):
+            return self.send_error(404, "Not found")
+        return super().do_HEAD()
+
     def do_GET(self):
         parsed_url = urllib.parse.urlparse(self.path)
         path = parsed_url.path
+        if not self._check_request_origin(require_strict=False):
+            if path.startswith("/api/"):
+                return self._send_json(403, {"error": "Forbidden origin"})
+            return self.send_error(403, "Forbidden origin")
         if not path.startswith("/api/"):
+            if not self._is_allowed_static_path(path):
+                return self.send_error(404, "Not found")
             return super().do_GET()
 
         lib = self.library
@@ -364,6 +439,8 @@ class QuietStaticHandler(SimpleHTTPRequestHandler):
             return self._send_json(500, {"error": str(exc)})
 
     def do_POST(self):
+        if not self._check_request_origin(require_strict=True):
+            return self._send_json(403, {"error": "Forbidden origin"})
         parsed_url = urllib.parse.urlparse(self.path)
         path = parsed_url.path
         if not path.startswith("/api/"):
@@ -433,12 +510,16 @@ class QuietStaticHandler(SimpleHTTPRequestHandler):
                 return self._send_json(200, {"jobId": job_id})
 
             return self._send_json(404, {"error": "Unknown API endpoint"})
+        except PayloadTooLargeError as exc:
+            return self._send_json(413, {"error": str(exc)})
         except ValueError as exc:
             return self._send_json(400, {"error": str(exc)})
         except Exception as exc:
             return self._send_json(500, {"error": str(exc)})
 
     def do_PATCH(self):
+        if not self._check_request_origin(require_strict=True):
+            return self._send_json(403, {"error": "Forbidden origin"})
         parsed_url = urllib.parse.urlparse(self.path)
         path = parsed_url.path
         lib = self.library
@@ -452,11 +533,15 @@ class QuietStaticHandler(SimpleHTTPRequestHandler):
                 if updated is None:
                     return self._send_json(404, {"error": "Модуль не знайдено."})
                 return self._send_json(200, {"module": updated})
+            except PayloadTooLargeError as exc:
+                return self._send_json(413, {"error": str(exc)})
             except Exception as exc:
                 return self._send_json(400, {"error": str(exc)})
         return self._send_json(404, {"error": "Unknown API endpoint"})
 
     def do_DELETE(self):
+        if not self._check_request_origin(require_strict=True):
+            return self._send_json(403, {"error": "Forbidden origin"})
         parsed_url = urllib.parse.urlparse(self.path)
         path = parsed_url.path
         lib = self.library

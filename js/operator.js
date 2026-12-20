@@ -6,6 +6,7 @@
   var getBookById = window.BibleApp.getBookById;
   var getCanonicalBookNames = window.BibleApp.getCanonicalBookNames;
   var Parser = window.BibleApp.ReferenceParser;
+  var Vers = window.BibleApp.Versification;
   var Store = window.BibleApp.BibleStore;
   var Sync = window.BibleApp.SyncChannel;
   var I18n = window.BibleApp.I18n;
@@ -490,6 +491,8 @@
   function persistState() {
     Store.saveOperatorState({
       activeModuleId: state.activeModuleId,
+      secondaryModuleId: state.secondaryModuleId || null,
+      lastSecondaryModuleId: state.lastSecondaryModuleId || null,
       layout: state.layout || 'standard',
       splitPct: state.splitPct != null ? Number(state.splitPct) : null,
       bookPickerView: state.bookPickerView === 'list' ? 'list' : 'tiles',
@@ -783,7 +786,10 @@
     if (!slide || !slide.secondary) return false;
     var chDiff = slide.secondary.chapter != null && slide.chapter != null && Number(slide.secondary.chapter) !== Number(slide.chapter);
     var vDiff = slide.secondary.verse != null && slide.verseStart != null && Number(slide.secondary.verse) !== Number(slide.verseStart);
-    return chDiff || vDiff;
+    var pEnd = slide.verseEnd != null ? Number(slide.verseEnd) : Number(slide.verseStart);
+    var sEnd = slide.secondary.verseEnd != null ? Number(slide.secondary.verseEnd) : Number(slide.secondary.verse);
+    var endDiff = !isNaN(pEnd) && !isNaN(sEnd) && sEnd !== pEnd;
+    return chDiff || vDiff || endDiff;
   }
 
   function buildVerseHtml(slide) {
@@ -1070,63 +1076,37 @@
     return !!getSecondaryModule();
   }
 
-  function isSynodalPsalms(mod) {
-    var psa = Parser.findBookInModule(mod, 'PSA');
-    if (!psa || !psa.chapters) return false;
-    var ch22 = psa.chapters['22'];
-    var ch23 = psa.chapters['23'];
-    if (!ch22 || !ch23) return false;
-    return Object.keys(ch22).length <= 7 && Object.keys(ch23).length >= 8;
-  }
-
-  function mapPsalmChapter(pMod, sMod, ch) {
-    var fromSyn = isSynodalPsalms(pMod);
-    var toSyn = isSynodalPsalms(sMod);
-    if (fromSyn === toSyn) return ch;
-    if (!fromSyn && toSyn) {
-      if (ch >= 11 && ch <= 113) return ch - 1;
-      if (ch === 114 || ch === 115) return 113;
-      if (ch === 116) return 114;
-      if (ch >= 117 && ch <= 146) return ch - 1;
-      return ch;
-    }
-    if (ch >= 10 && ch <= 112) return ch + 1;
-    if (ch === 113) return 114;
-    if (ch === 114 || ch === 115) return 116;
-    if (ch >= 116 && ch <= 145) return ch + 1;
-    return ch;
-  }
-
   function resolveSecondaryVerse(pMod, sMod, bookId, chapter, verse) {
-    var pBook = Parser.findBookInModule(pMod, bookId);
     var sBook = Parser.findBookInModule(sMod, bookId);
-    if (!pBook || !sBook || !pBook.chapters || !sBook.chapters) return null;
+    if (!pMod || !sBook || !sBook.chapters || !Vers) return null;
 
-    var sCh = String(bookId).toUpperCase() === 'PSA' ? mapPsalmChapter(pMod, sMod, chapter) : chapter;
-    var pChObj = pBook.chapters[String(chapter)];
-    var sChObj = sBook.chapters[String(sCh)];
-    if (!pChObj || !sChObj) return null;
+    var mapped = Vers.resolveVerse(pMod, sMod, bookId, chapter, verse);
+    if (!mapped) return null;
+    if (mapped.headerOnly) return { headerOnly: true };
 
-    var sVerse = verse;
-    if (String(bookId).toUpperCase() === 'PSA') {
-      var pCount = Object.keys(pChObj).length;
-      var sCount = Object.keys(sChObj).length;
-      var diff = sCount - pCount;
-      if (diff !== 0 && Math.abs(diff) <= 2) {
-        sVerse = verse + diff;
-        if (sVerse < 1) return { headerOnly: true };
+    var sChObj = sBook.chapters[String(mapped.chapter)];
+    if (!sChObj) return null;
+
+    var vStart = mapped.verseStart;
+    var vEnd = mapped.verseEnd != null ? mapped.verseEnd : vStart;
+    var texts = [];
+    for (var v = vStart; v <= vEnd; v++) {
+      if (sChObj[String(v)] !== undefined) {
+        var part = String(sChObj[String(v)]).trim();
+        if (part) texts.push(part);
       }
     }
+    if (texts.length === 0) return null;
 
-    if (sChObj[String(sVerse)] === undefined) return null;
     var sMeta = getBookById(bookId);
     var cleanSBookName = getCleanBookDisplayName(sMeta, sBook.name, sMod.language);
     return {
-      text: String(sChObj[String(sVerse)]),
-      reference: Parser.formatReference(cleanSBookName, sCh, sVerse, sVerse),
+      text: texts.join(' '),
+      reference: Parser.formatReference(cleanSBookName, mapped.chapter, vStart, vEnd),
       translation: getModuleShortName(sMod),
-      chapter: sCh,
-      verse: sVerse
+      chapter: mapped.chapter,
+      verse: vStart,
+      verseEnd: vEnd
     };
   }
 
@@ -1378,6 +1358,58 @@
     if (el.modulePickerBtn) el.modulePickerBtn.setAttribute('aria-expanded', 'false');
   }
 
+  function relocateActivePosition(oldMod, newMod) {
+    if (!oldMod || !newMod || oldMod.id === newMod.id || !Vers) return;
+    if (state.preview && state.preview.bookId) {
+      var isMulti = (Array.isArray(state.preview.verses) && state.preview.verses.length > 1) ||
+        (state.preview.verseEnd != null && state.preview.verseStart != null && state.preview.verseEnd > state.preview.verseStart);
+      if (!isMulti) {
+        var pos = Vers.resolvePosition(oldMod, newMod, state.preview.bookId, state.preview.chapter, state.preview.verseStart);
+        if (pos) {
+          state.preview.chapter = pos.chapter;
+          state.preview.verseStart = pos.verseStart;
+          state.preview.verseEnd = pos.verseEnd != null ? pos.verseEnd : pos.verseStart;
+          state.preview.verses = null;
+        }
+      } else {
+        var nums = getSlideVerseNumbers(state.preview);
+        var mappedCh = null;
+        var mappedNums = [];
+        var seen = {};
+        nums.forEach(function (vn) {
+          var r = Vers.resolvePosition(oldMod, newMod, state.preview.bookId, state.preview.chapter, vn);
+          if (r) {
+            if (mappedCh === null) mappedCh = r.chapter;
+            if (r.chapter === mappedCh) {
+              var endV = r.verseEnd != null ? r.verseEnd : r.verseStart;
+              for (var k = r.verseStart; k <= endV; k++) {
+                if (!seen[k]) {
+                  seen[k] = true;
+                  mappedNums.push(k);
+                }
+              }
+            }
+          }
+        });
+        if (mappedCh !== null && mappedNums.length > 0) {
+          mappedNums.sort(function (a, b) { return a - b; });
+          state.preview.chapter = mappedCh;
+          state.preview.verseStart = mappedNums[0];
+          state.preview.verseEnd = mappedNums[mappedNums.length - 1];
+          state.preview.verses = mappedNums.map(function (n) { return { verse: n, text: '' }; });
+        }
+      }
+    }
+
+    if (state.activeBookId) {
+      if (state.preview && state.preview.bookId === state.activeBookId && state.preview.chapter) {
+        state.activeChapter = state.preview.chapter;
+      } else {
+        state.activeChapter = Vers.mapChapter(oldMod, newMod, state.activeBookId, state.activeChapter);
+      }
+    }
+  }
+
   function refreshPreviewInActivePair() {
     var mod = getActiveModule();
     if (!mod || !state.preview || !state.preview.bookId) return;
@@ -1392,10 +1424,10 @@
       });
       if (refreshedVerses.length > 0) {
         state.preview = buildSlide(pBook.id, pBook.name, state.preview.chapter, refreshedVerses);
+        return;
       }
-    } else {
-      state.preview = enrichSlideWithSecondary(state.preview);
     }
+    state.preview = enrichSlideWithSecondary(state.preview);
   }
 
   function syncLiveFromPreviewIfMatched(shouldSyncLive) {
@@ -1427,6 +1459,7 @@
   function selectModuleById(modId) {
     if (!modId || modId === state.activeModuleId) return;
     var shouldSyncLive = !!(state.live && state.live.reference && state.preview && isSameSlide(state.preview, state.live));
+    var oldPrimary = getActiveModule();
     if (modId === state.secondaryModuleId) {
       state.secondaryModuleId = state.activeModuleId;
       state.lastSecondaryModuleId = state.secondaryModuleId;
@@ -1443,6 +1476,8 @@
         state.activeBookId = mod.books[0].id;
         var chs = Object.keys(mod.books[0].chapters || {}).map(Number).sort(function (a, b) { return a - b; });
         state.activeChapter = chs[0] || 1;
+      } else if (oldPrimary && mod) {
+        relocateActivePosition(oldPrimary, mod);
       }
 
       refreshPreviewInActivePair();
@@ -1473,24 +1508,8 @@
     var seq = ++moduleSwitchSeq;
     ensurePairLoaded(state.activeModuleId, state.secondaryModuleId).then(function () {
       if (seq !== moduleSwitchSeq) return;
-      if (oldPrimary && String(state.activeBookId).toUpperCase() === 'PSA') {
-        state.activeChapter = mapPsalmChapter(oldPrimary, secMod, state.activeChapter);
-      }
-      if (state.preview && state.preview.bookId && String(state.preview.bookId).toUpperCase() === 'PSA' && state.preview.secondary) {
-        var mappedCh = oldPrimary ? mapPsalmChapter(oldPrimary, secMod, state.preview.chapter) : state.preview.chapter;
-        var pChObj = (Parser.findBookInModule(secMod, 'PSA') || {}).chapters;
-        pChObj = pChObj ? pChObj[String(mappedCh)] : null;
-        var origChObj = oldPrimary && Parser.findBookInModule(oldPrimary, 'PSA') && Parser.findBookInModule(oldPrimary, 'PSA').chapters
-          ? Parser.findBookInModule(oldPrimary, 'PSA').chapters[String(state.preview.chapter)]
-          : null;
-        var nextV = state.preview.verseStart;
-        if (pChObj && origChObj) {
-          var diff = Object.keys(pChObj).length - Object.keys(origChObj).length;
-          if (diff !== 0 && Math.abs(diff) <= 2) nextV = Math.max(1, nextV + diff);
-        }
-        state.preview.chapter = mappedCh;
-        state.preview.verseStart = nextV;
-        state.preview.verseEnd = nextV;
+      if (oldPrimary) {
+        relocateActivePosition(oldPrimary, secMod);
       }
 
       persistState();
@@ -1536,6 +1555,7 @@
     var secMod = getSecondaryModule();
     if (id === state.activeModuleId) {
       if (!secMod) return;
+      var oldPrimary = getActiveModule();
       state.activeModuleId = secMod.id;
       state.secondaryModuleId = null;
       persistState();
@@ -1548,6 +1568,8 @@
           state.activeBookId = mod.books[0].id;
           var chs = Object.keys(mod.books[0].chapters || {}).map(Number).sort(function (a, b) { return a - b; });
           state.activeChapter = chs[0] || 1;
+        } else if (oldPrimary && mod) {
+          relocateActivePosition(oldPrimary, mod);
         }
         refreshPreviewInActivePair();
         syncLiveFromPreviewIfMatched(shouldSyncLive);
@@ -5212,6 +5234,56 @@
   });
 
   // Background image upload
+  function compressBackgroundDataUrl(rawDataUrl) {
+    return new Promise(function (resolve) {
+      var MAX_W = 1920;
+      var MAX_H = 1080;
+      var PASSTHROUGH_BYTES = 1500000;
+      var RECOMPRESS_BYTES = 2500000;
+
+      var img = new Image();
+      img.onload = function () {
+        try {
+          var nw = img.naturalWidth || 0;
+          var nh = img.naturalHeight || 0;
+          if (!nw || !nh) {
+            resolve(rawDataUrl);
+            return;
+          }
+          if (nw <= MAX_W && nh <= MAX_H && rawDataUrl.length <= PASSTHROUGH_BYTES) {
+            resolve(rawDataUrl);
+            return;
+          }
+          var scale = Math.min(1, MAX_W / nw, MAX_H / nh);
+          var w = Math.max(1, Math.round(nw * scale));
+          var h = Math.max(1, Math.round(nh * scale));
+          var canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          var ctx = canvas.getContext('2d');
+          if (!ctx) {
+            resolve(rawDataUrl);
+            return;
+          }
+          ctx.fillStyle = '#000000';
+          ctx.fillRect(0, 0, w, h);
+          ctx.drawImage(img, 0, 0, w, h);
+          var out = canvas.toDataURL('image/jpeg', 0.85);
+          if (out && out.length > RECOMPRESS_BYTES) {
+            out = canvas.toDataURL('image/jpeg', 0.72);
+          }
+          resolve(out && out.length < rawDataUrl.length ? out : rawDataUrl);
+        } catch (e) {
+          resolve(rawDataUrl);
+        }
+      };
+      img.onerror = function () {
+        resolve(rawDataUrl);
+      };
+      img.src = rawDataUrl;
+    });
+  }
+
   el.uploadBgBtn.addEventListener('click', function () {
     el.uploadBgInput.click();
   });
@@ -5220,18 +5292,28 @@
     var file = el.uploadBgInput.files && el.uploadBgInput.files[0];
     if (!file) return;
     var reader = new FileReader();
+    reader.onerror = function () {
+      showToast(t('toast.bgLoadError'), 'error');
+    };
     reader.onload = function () {
       var dataUrl = String(reader.result || '');
-      Store.saveBackgroundImage(dataUrl, file.name).then(function (saved) {
-        state.theme.bgImageId = saved.id;
-        state.theme.bgImageDataUrl = saved.dataUrl;
-        state.bgFileName = file.name;
-        persistState();
-        renderAppearanceControls();
-        renderMonitors();
-        pushThemeToProjector();
-        showToast(t('toast.bgApplied'), 'success');
-      });
+      compressBackgroundDataUrl(dataUrl)
+        .then(function (finalDataUrl) {
+          return Store.saveBackgroundImage(finalDataUrl, file.name);
+        })
+        .then(function (saved) {
+          state.theme.bgImageId = saved.id;
+          state.theme.bgImageDataUrl = saved.dataUrl;
+          state.bgFileName = file.name;
+          persistState();
+          renderAppearanceControls();
+          renderMonitors();
+          pushThemeToProjector();
+          showToast(t('toast.bgApplied'), 'success');
+        })
+        .catch(function () {
+          showToast(t('toast.bgLoadError'), 'error');
+        });
     };
     reader.readAsDataURL(file);
     el.uploadBgInput.value = '';
@@ -5747,6 +5829,15 @@
         refreshNativeScreens();
         sync.send({ type: 'PING' });
       });
+    }).catch(function () {
+      applyUiLang();
+      if (el.versesList) {
+        el.versesList.innerHTML = '<div class="empty-state"><strong>' +
+          escapeHtml(t('error.backendOfflineTitle')) + '</strong><br>' +
+          escapeHtml(t('error.backendOfflineBody')) + '</div>';
+      }
+      showToast(t('error.backendOfflineBody'), 'error');
+      renderMonitors();
     });
   }
 
