@@ -34,6 +34,106 @@
     return /[a-zA-Z]/.test(str || '');
   }
 
+  function detectQueryLanguage(str) {
+    var s = String(str || '');
+    if (/[іїєґІЇЄҐ]/.test(s)) return 'uk';
+    if (/[ыэъёЫЭЪЁ]/.test(s)) return 'ru';
+    if (/[а-яА-Я]/.test(s)) return 'cyr';
+    if (/[a-zA-Z]/.test(s)) return 'en';
+    return '';
+  }
+
+  function isEditDist1(a, b) {
+    if (!a || !b || a === b) return false;
+    var la = a.length;
+    var lb = b.length;
+    if (Math.abs(la - lb) > 1 || Math.min(la, lb) < 4) return false;
+
+    if (la === lb) {
+      var diffs = 0;
+      for (var i = 0; i < la; i++) {
+        if (a.charAt(i) !== b.charAt(i)) {
+          if (i + 1 < la && a.charAt(i) === b.charAt(i + 1) && a.charAt(i + 1) === b.charAt(i)) {
+            i++;
+            diffs++;
+          } else {
+            diffs++;
+          }
+          if (diffs > 1) return false;
+        }
+      }
+      return diffs === 1;
+    }
+
+    var sh = la < lb ? a : b;
+    var lg = la < lb ? b : a;
+    var si = 0;
+    var li = 0;
+    var skipped = false;
+    while (si < sh.length && li < lg.length) {
+      if (sh.charAt(si) === lg.charAt(li)) {
+        si++;
+        li++;
+      } else {
+        if (skipped) return false;
+        skipped = true;
+        li++;
+      }
+    }
+    return true;
+  }
+
+  function isEditDistAtMost2(a, b) {
+    if (!a || !b || a === b) return false;
+    var la = a.length;
+    var lb = b.length;
+    if (Math.abs(la - lb) > 2 || Math.min(la, lb) < 8) return false;
+
+    var prev2 = null;
+    var prev = new Array(lb + 1);
+    for (var j = 0; j <= lb; j++) prev[j] = j;
+
+    for (var i = 1; i <= la; i++) {
+      var cur = new Array(lb + 1);
+      for (var k = 0; k <= lb; k++) cur[k] = 99;
+      var jMin = Math.max(1, i - 2);
+      var jMax = Math.min(lb, i + 2);
+      if (i <= 2) cur[0] = i;
+      var rowMin = cur[0];
+      var ai = a.charAt(i - 1);
+
+      for (var jj = jMin; jj <= jMax; jj++) {
+        var cost = ai === b.charAt(jj - 1) ? 0 : 1;
+        var del = prev[jj] + 1;
+        var ins = cur[jj - 1] + 1;
+        var sub = prev[jj - 1] + cost;
+        var val = del < ins ? del : ins;
+        if (sub < val) val = sub;
+        if (i > 1 && jj > 1 && prev2 &&
+            ai === b.charAt(jj - 2) && a.charAt(i - 2) === b.charAt(jj - 1)) {
+          var trans = prev2[jj - 2] + 1;
+          if (trans < val) val = trans;
+        }
+        cur[jj] = val;
+        if (val < rowMin) rowMin = val;
+      }
+
+      if (rowMin > 2) return false;
+      prev2 = prev;
+      prev = cur;
+    }
+
+    return prev[lb] <= 2;
+  }
+
+  function isFuzzyWordMatch(a, b) {
+    if (!a || !b || a === b) return false;
+    var minLen = Math.min(a.length, b.length);
+    if (minLen < 4) return false;
+    if (minLen < 8) return isEditDist1(a, b);
+    return isEditDist1(a, b) || isEditDistAtMost2(a, b);
+  }
+
   function normalizeText(str) {
     if (!str) return '';
     return String(str)
@@ -43,6 +143,53 @@
       .replace(/[«»""„“—–\-,.!?;:()\[\]{}…]/g, ' ')
       .replace(/\s+/g, ' ')
       .trim();
+  }
+
+  var CYR_STEM_SUFFIXES = [
+    'ового', 'ького', 'ського', 'овими', 'увати', 'ться', 'тися',
+    'істю', 'остю', 'ості', 'ами', 'ями', 'ими', 'іми', 'ого', 'его',
+    'ому', 'ему', 'уть', 'ють', 'ать', 'ять', 'ити', 'ати', 'яти',
+    'ючи', 'ачи', 'вши', 'ись', 'ась', 'вся', 'ттю',
+    "'ю", "'я", "'ї", "'є", 'ью', 'ою', 'ею', 'єю', 'ий', 'ій', 'ой', 'ей',
+    'ах', 'ях', 'ів', 'їв', 'ов', 'ев', 'ём', 'ом', 'ем', 'єм', 'ям', 'ам',
+    'их', 'іх', 'им', 'ім', 'ої', 'еї',
+    'а', 'я', 'у', 'ю', 'о', 'е', 'є', 'и', 'і', 'ї', 'ы', 'ь', 'й'
+  ];
+
+  function stemWord(rawWord) {
+    var word = normalizeText(rawWord);
+    if (!word || word.length <= 3) return word;
+
+    if (/[а-яіїєґё]/.test(word)) {
+      for (var i = 0; i < CYR_STEM_SUFFIXES.length; i++) {
+        var suf = CYR_STEM_SUFFIXES[i];
+        var minStem = (suf === 'ов' || suf === 'ев') ? 4 : 3;
+        if (word.length - suf.length >= minStem &&
+            word.slice(word.length - suf.length) === suf) {
+          var stem = word.slice(0, word.length - suf.length);
+          if (stem.length > 3 && stem.charAt(stem.length - 1) === "'") {
+            stem = stem.slice(0, -1);
+          }
+          return stem;
+        }
+      }
+      return word;
+    }
+
+    if (/[a-z]/.test(word)) {
+      var enSufs = ['ings', 'ing', 'ies', 'ied', 'es', 'ed', 's'];
+      for (var j = 0; j < enSufs.length; j++) {
+        var esuf = enSufs[j];
+        if (word.length - esuf.length >= 3 &&
+            word.slice(word.length - esuf.length) === esuf) {
+          var base = word.slice(0, word.length - esuf.length);
+          if (esuf === 'ies' || esuf === 'ied') return base + 'y';
+          return base;
+        }
+      }
+    }
+
+    return word;
   }
 
   function normalizeBookKey(str) {
@@ -597,31 +744,67 @@
     };
   }
 
-  function searchText(rawQuery, activeModule, booksMeta, maxResults) {
+  function searchText(rawQuery, activeModule, booksMeta, maxResults, opts) {
     var trimmed = String(rawQuery || '').trim();
     if (!trimmed) {
-      return { type: 'text', results: [], layoutFixed: false, originalQuery: '', correctedQuery: '' };
+      return { type: 'text', results: [], totalCount: 0, fuzzyMatched: false, layoutFixed: false, originalQuery: '', correctedQuery: '' };
     }
 
-    var textResults = fullTextSearchSingle(trimmed, activeModule, booksMeta, maxResults);
-    if (textResults.length > 0) {
+    var strictOpts = Object.assign({}, opts, { fuzzy: false });
+    var d1 = fullTextSearchDetailed(trimmed, activeModule, booksMeta, maxResults, strictOpts);
+    if (d1.results.length > 0) {
       return {
         type: 'text',
-        results: textResults,
+        results: d1.results,
+        totalCount: d1.totalCount,
+        fuzzyMatched: false,
         layoutFixed: false,
         originalQuery: trimmed,
         correctedQuery: trimmed
       };
     }
 
+    var fixedQuery = '';
     if (hasLatinLetters(trimmed) || /[,.]/.test(trimmed)) {
-      var fixedQuery = fixKeyboardLayout(trimmed);
-      if (fixedQuery !== trimmed) {
-        var fixedResults = fullTextSearchSingle(fixedQuery, activeModule, booksMeta, maxResults);
-        if (fixedResults.length > 0) {
+      fixedQuery = fixKeyboardLayout(trimmed);
+      if (fixedQuery && fixedQuery !== trimmed) {
+        var dFixed = fullTextSearchDetailed(fixedQuery, activeModule, booksMeta, maxResults, strictOpts);
+        if (dFixed.results.length > 0) {
           return {
             type: 'text',
-            results: fixedResults,
+            results: dFixed.results,
+            totalCount: dFixed.totalCount,
+            fuzzyMatched: false,
+            layoutFixed: true,
+            originalQuery: trimmed,
+            correctedQuery: fixedQuery
+          };
+        }
+      }
+    }
+
+    if (!opts || opts.fuzzy !== false) {
+      var fuzzyOpts = Object.assign({}, opts, { fuzzy: true, fuzzyOnly: true });
+      var dFuzzy = fullTextSearchDetailed(trimmed, activeModule, booksMeta, maxResults, fuzzyOpts);
+      if (dFuzzy.results.length > 0) {
+        return {
+          type: 'text',
+          results: dFuzzy.results,
+          totalCount: dFuzzy.totalCount,
+          fuzzyMatched: true,
+          layoutFixed: false,
+          originalQuery: trimmed,
+          correctedQuery: trimmed
+        };
+      }
+      if (fixedQuery && fixedQuery !== trimmed) {
+        var dFixedFuzzy = fullTextSearchDetailed(fixedQuery, activeModule, booksMeta, maxResults, fuzzyOpts);
+        if (dFixedFuzzy.results.length > 0) {
+          return {
+            type: 'text',
+            results: dFixedFuzzy.results,
+            totalCount: dFixedFuzzy.totalCount,
+            fuzzyMatched: true,
             layoutFixed: true,
             originalQuery: trimmed,
             correctedQuery: fixedQuery
@@ -633,6 +816,8 @@
     return {
       type: 'text',
       results: [],
+      totalCount: 0,
+      fuzzyMatched: false,
       layoutFixed: false,
       originalQuery: trimmed,
       correctedQuery: trimmed
@@ -802,6 +987,7 @@
           index.push({
             bookId: book.id,
             bookName: bookName,
+            testament: meta ? (meta.testament || '') : '',
             chapter: chNum,
             verse: vNum,
             text: rawText,
@@ -815,65 +1001,303 @@
     return index;
   }
 
-  function fullTextSearchSingle(query, activeModule, booksMeta, maxResults) {
+  function ensureStems(index) {
+    if (!index || index.length === 0 || index[0].stemMap) return;
+    for (var i = 0; i < index.length; i++) {
+      var entry = index[i];
+      var map = Object.create(null);
+      var rawWords = entry.norm ? entry.norm.split(' ') : [];
+      var words = [];
+      var stems = [];
+      for (var w = 0; w < rawWords.length; w++) {
+        var wd = rawWords[w];
+        if (!wd) continue;
+        map[wd] = true;
+        var st = stemWord(wd);
+        if (st) map[st] = true;
+        words.push(wd);
+        stems.push(st);
+      }
+      entry.words = words;
+      entry.stems = stems;
+      entry.stemMap = map;
+    }
+  }
+
+  function computeProximityBonus(entry, tokens, tokenStems, allowFuzzy) {
+    if (!entry || !entry.words || tokens.length <= 1) return 0;
+    var words = entry.words;
+    var stems = entry.stems || [];
+    var posLists = [];
+    for (var ti = 0; ti < tokens.length; ti++) {
+      var tok = tokens[ti];
+      var tStem = tokenStems ? tokenStems[ti] : '';
+      var list = [];
+      for (var wi = 0; wi < words.length; wi++) {
+        var w = words[wi];
+        var ws = stems[wi] || '';
+        if (w.indexOf(tok) !== -1 || (tStem && ws === tStem) ||
+            (allowFuzzy && (isFuzzyWordMatch(tok, w) || (tStem && ws && isFuzzyWordMatch(tStem, ws))))) {
+          list.push(wi);
+        }
+      }
+      if (list.length === 0) return 0;
+      posLists.push(list);
+    }
+
+    var bestSpan = 9999;
+    var bestInOrder = false;
+    if (posLists.length === 2) {
+      var aList = posLists[0];
+      var bList = posLists[1];
+      for (var ai = 0; ai < aList.length; ai++) {
+        for (var bi = 0; bi < bList.length; bi++) {
+          var sp = Math.abs(bList[bi] - aList[ai]);
+          var ord = bList[bi] > aList[ai];
+          if (sp < bestSpan || (sp === bestSpan && ord && !bestInOrder)) {
+            bestSpan = sp;
+            bestInOrder = ord;
+          }
+        }
+      }
+    } else {
+      var minP = posLists[0][0];
+      var maxP = posLists[0][0];
+      var prevP = posLists[0][0];
+      var ordAll = true;
+      for (var k = 1; k < posLists.length; k++) {
+        var p = posLists[k][0];
+        if (p < minP) minP = p;
+        if (p > maxP) maxP = p;
+        if (p <= prevP) ordAll = false;
+        prevP = p;
+      }
+      bestSpan = maxP - minP;
+      bestInOrder = ordAll;
+    }
+
+    if (bestSpan <= tokens.length - 1) return bestInOrder ? 30 : 20;
+    if (bestSpan <= tokens.length + 2) return bestInOrder ? 18 : 12;
+    if (bestSpan <= tokens.length + 6) return bestInOrder ? 8 : 4;
+    return 0;
+  }
+
+  function makeSearchResultItem(entry, score, matchType) {
+    return {
+      bookId: entry.bookId,
+      bookName: entry.bookName,
+      chapter: entry.chapter,
+      verseStart: entry.verse,
+      verseEnd: entry.verse,
+      reference: formatReference(entry.bookName, entry.chapter, entry.verse, entry.verse),
+      text: entry.text,
+      verses: [{ verse: entry.verse, text: entry.text }],
+      score: score,
+      matchType: matchType || 'words'
+    };
+  }
+
+  var SEARCH_STOP_WORDS = {
+    'і': 1, 'й': 1, 'та': 1, 'а': 1, 'в': 1, 'у': 1, 'з': 1, 'із': 1, 'зі': 1,
+    'чи': 1, 'або': 1, 'бо': 1, 'адже': 1, 'же': 1, 'ж': 1, 'до': 1, 'на': 1,
+    'за': 1, 'від': 1, 'про': 1, 'що': 1, 'щоб': 1, 'як': 1, 'це': 1, 'цей': 1,
+    'ця': 1, 'ці': 1, 'то': 1, 'той': 1, 'те': 1,
+    'и': 1, 'во': 1, 'с': 1, 'со': 1, 'к': 1, 'ко': 1, 'но': 1, 'или': 1,
+    'да': 1, 'бы': 1, 'б': 1, 'что': 1, 'чтобы': 1, 'как': 1, 'это': 1,
+    'этот': 1, 'эта': 1, 'эти': 1, 'тот': 1,
+    'the': 1, 'and': 1, 'of': 1, 'to': 1, 'in': 1, 'a': 1, 'an': 1,
+    'for': 1, 'that': 1, 'is': 1, 'it': 1, 'or': 1, 'by': 1, 'as': 1
+  };
+
+  function matchesTokenAtBoundary(paddedNorm, tok) {
+    if (tok.length <= 3) return paddedNorm.indexOf(' ' + tok) !== -1;
+    return paddedNorm.indexOf(tok) !== -1;
+  }
+
+  function classifyExactMatch(paddedNorm, entry, normQuery, isSingleWord) {
+    if (paddedNorm.indexOf(' ' + normQuery + ' ') !== -1) return 'whole';
+    if (paddedNorm.indexOf(' ' + normQuery) !== -1) {
+      if (!isSingleWord) return 'prefix';
+      var words = entry.words || (entry.norm ? entry.norm.split(' ') : []);
+      var qStem = stemWord(normQuery);
+      for (var i = 0; i < words.length; i++) {
+        var w = words[i];
+        if (w && w.indexOf(normQuery) === 0 && w.indexOf("'") === -1 &&
+            (w.length <= normQuery.length + 3 || stemWord(w) === normQuery || (qStem && stemWord(w) === qStem))) {
+          return 'inflect';
+        }
+      }
+      return 'prefix';
+    }
+    if (isSingleWord && normQuery.length <= 3) return null;
+    return 'sub';
+  }
+
+  function fullTextSearchDetailed(query, activeModule, booksMeta, maxResults, opts) {
     var normQuery = normalizeText(query);
-    if (!normQuery || normQuery.length < 2) return [];
-    if (!activeModule || !Array.isArray(activeModule.books)) return [];
+    if (!normQuery || normQuery.length < 2) return { results: [], totalCount: 0 };
+    if (!activeModule || !Array.isArray(activeModule.books)) return { results: [], totalCount: 0 };
 
     var tokens = normQuery.split(' ').filter(function (t) { return t.length > 0; });
-    if (tokens.length === 0) return [];
+    if (tokens.length === 0) return { results: [], totalCount: 0 };
+
+    var isSingleWord = tokens.length === 1;
+    var contentTokens = tokens.filter(function (t) { return !SEARCH_STOP_WORDS[t]; });
+    var activeTokens = (tokens.length >= 2 && contentTokens.length >= 2) ? contentTokens : tokens;
+
+    var useStemming = !opts || opts.stemming !== false;
+    var useFuzzy = !opts || opts.fuzzy !== false;
+    var fuzzyOnly = !!(opts && opts.fuzzyOnly);
+    var scope = (opts && opts.scope) ? opts.scope : 'all';
+    var scopeBookId = (opts && opts.bookId) ? String(opts.bookId).toUpperCase() : '';
 
     var index = getSearchIndex(activeModule, booksMeta);
+    if (useStemming || useFuzzy || activeTokens.length > 1) ensureStems(index);
+
     var limit = maxResults || 30;
-    var exactResults = [];
+    var sortCap = Math.max(200, limit * 4);
+    var exactWhole = [];
+    var exactInflect = [];
+    var exactPrefix = [];
+    var exactSub = [];
     var tokenResults = [];
+    var stemResults = [];
+    var fuzzyResults = [];
+    var tokenStems = (useStemming || useFuzzy) ? activeTokens.map(function (t) { return stemWord(t); }) : null;
+    var hasFuzzyEligibleToken = false;
+    for (var fi = 0; fi < activeTokens.length; fi++) {
+      if (activeTokens[fi].length >= 4) {
+        hasFuzzyEligibleToken = true;
+        break;
+      }
+    }
+
+    var totalMatched = 0;
 
     for (var i = 0; i < index.length; i++) {
       var entry = index[i];
-      var normVerse = entry.norm;
-      var exactIdx = normVerse.indexOf(normQuery);
+      if (scope === 'OT' && entry.testament !== 'OT') continue;
+      if (scope === 'NT' && entry.testament !== 'NT') continue;
+      if (scope === 'book' && scopeBookId && String(entry.bookId).toUpperCase() !== scopeBookId) continue;
 
-      if (exactIdx !== -1) {
-        exactResults.push({
-          bookId: entry.bookId,
-          bookName: entry.bookName,
-          chapter: entry.chapter,
-          verseStart: entry.verse,
-          verseEnd: entry.verse,
-          reference: formatReference(entry.bookName, entry.chapter, entry.verse, entry.verse),
-          text: entry.text,
-          verses: [{ verse: entry.verse, text: entry.text }],
-          score: 100 + (exactIdx === 0 ? 15 : 0)
-        });
-      } else if (tokens.length > 1 && tokenResults.length < limit) {
-        var allFound = true;
-        for (var ti = 0; ti < tokens.length; ti++) {
-          if (normVerse.indexOf(tokens[ti]) === -1) {
-            allFound = false;
+      var normVerse = entry.norm;
+      var paddedNorm = ' ' + normVerse + ' ';
+
+      if (!fuzzyOnly) {
+        var exactIdx = normVerse.indexOf(normQuery);
+
+        if (exactIdx !== -1) {
+          var bucket = classifyExactMatch(paddedNorm, entry, normQuery, isSingleWord);
+          if (bucket) {
+            totalMatched++;
+            if (bucket === 'whole' && exactWhole.length < sortCap) {
+              exactWhole.push(makeSearchResultItem(entry, 150 + (exactIdx === 0 ? 10 : 0), 'exact'));
+            } else if (bucket === 'inflect' && exactInflect.length < sortCap) {
+              exactInflect.push(makeSearchResultItem(entry, 135 + (exactIdx === 0 ? 10 : 0), 'exact'));
+            } else if (bucket === 'prefix' && exactPrefix.length < sortCap) {
+              exactPrefix.push(makeSearchResultItem(entry, 115 + (exactIdx === 0 ? 10 : 0), 'exact'));
+            } else if (bucket === 'sub' && exactSub.length < sortCap) {
+              exactSub.push(makeSearchResultItem(entry, 100 + (exactIdx === 0 ? 10 : 0), 'exact'));
+            }
+            continue;
+          }
+        }
+
+        var matchedAllSub = false;
+        if (activeTokens.length > 1) {
+          matchedAllSub = true;
+          for (var ti = 0; ti < activeTokens.length; ti++) {
+            if (!matchesTokenAtBoundary(paddedNorm, activeTokens[ti])) {
+              matchedAllSub = false;
+              break;
+            }
+          }
+          if (matchedAllSub) {
+            totalMatched++;
+            if (tokenResults.length < sortCap) {
+              tokenResults.push(makeSearchResultItem(entry, 50 + computeProximityBonus(entry, activeTokens, tokenStems, false), 'words'));
+            }
+            continue;
+          }
+        }
+
+        if (useStemming) {
+          var stemOk = true;
+          for (var si = 0; si < activeTokens.length; si++) {
+            var tok = activeTokens[si];
+            var st = tokenStems[si];
+            if (!matchesTokenAtBoundary(paddedNorm, tok) && !(st && entry.stemMap && entry.stemMap[st])) {
+              stemOk = false;
+              break;
+            }
+          }
+          if (stemOk) {
+            totalMatched++;
+            if (stemResults.length < sortCap) {
+              stemResults.push(makeSearchResultItem(entry, 25 + computeProximityBonus(entry, activeTokens, tokenStems, false), 'forms'));
+            }
+          }
+        }
+      } else if (useFuzzy && hasFuzzyEligibleToken && entry.words && entry.words.length > 0) {
+        var fuzzyOk = true;
+        for (var qi = 0; qi < activeTokens.length; qi++) {
+          var qTok = activeTokens[qi];
+          var qSt = tokenStems ? tokenStems[qi] : '';
+          if (matchesTokenAtBoundary(paddedNorm, qTok) || (qSt && entry.stemMap && entry.stemMap[qSt])) {
+            continue;
+          }
+          if (qTok.length < 4) {
+            fuzzyOk = false;
+            break;
+          }
+          var foundApprox = false;
+          for (var wi = 0; wi < entry.words.length; wi++) {
+            var w = entry.words[wi];
+            var ws = entry.stems ? entry.stems[wi] : '';
+            if (isFuzzyWordMatch(qTok, w) || (qSt && ws && isFuzzyWordMatch(qSt, ws))) {
+              foundApprox = true;
+              break;
+            }
+          }
+          if (!foundApprox) {
+            fuzzyOk = false;
             break;
           }
         }
-        if (allFound) {
-          tokenResults.push({
-            bookId: entry.bookId,
-            bookName: entry.bookName,
-            chapter: entry.chapter,
-            verseStart: entry.verse,
-            verseEnd: entry.verse,
-            reference: formatReference(entry.bookName, entry.chapter, entry.verse, entry.verse),
-            text: entry.text,
-            verses: [{ verse: entry.verse, text: entry.text }],
-            score: 50
-          });
+        if (fuzzyOk) {
+          totalMatched++;
+          if (fuzzyResults.length < sortCap) {
+            fuzzyResults.push(makeSearchResultItem(entry, 10 + computeProximityBonus(entry, activeTokens, tokenStems, true), 'fuzzy'));
+          }
         }
       }
     }
 
-    exactResults.sort(function (a, b) {
-      return b.score - a.score;
-    });
+    var byScore = function (a, b) { return b.score - a.score; };
+    exactWhole.sort(byScore);
+    exactInflect.sort(byScore);
+    exactPrefix.sort(byScore);
+    exactSub.sort(byScore);
+    tokenResults.sort(byScore);
+    stemResults.sort(byScore);
+    fuzzyResults.sort(byScore);
 
-    return exactResults.concat(tokenResults).slice(0, limit);
+    var combined = fuzzyOnly
+      ? fuzzyResults
+      : exactWhole.concat(exactInflect, exactPrefix, exactSub, tokenResults, stemResults);
+
+    return {
+      results: combined.slice(0, limit),
+      totalCount: totalMatched
+    };
+  }
+
+  function fullTextSearchSingle(query, activeModule, booksMeta, maxResults, opts) {
+    var d = fullTextSearchDetailed(query, activeModule, booksMeta, maxResults, opts);
+    if (d.results.length === 0 && (!opts || opts.fuzzy !== false)) {
+      d = fullTextSearchDetailed(query, activeModule, booksMeta, maxResults, Object.assign({}, opts, { fuzzy: true, fuzzyOnly: true }));
+    }
+    return d.results;
   }
 
   function searchBible(rawQuery, activeModule, booksMeta, maxResults) {
@@ -1021,6 +1445,10 @@
     fixKeyboardLayout: fixKeyboardLayout,
     transliterateLatToUk: transliterateLatToUk,
     normalizeText: normalizeText,
+    stemWord: stemWord,
+    detectQueryLanguage: detectQueryLanguage,
+    isEditDist1: isEditDist1,
+    isFuzzyWordMatch: isFuzzyWordMatch,
     suggestBooks: suggestBooks,
     searchReference: searchReference,
     searchText: searchText,

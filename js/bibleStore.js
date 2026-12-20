@@ -424,6 +424,37 @@
     }
   }
 
+  var remoteStateSaveTimer = null;
+  var lastRemotePayloadStr = '';
+
+  function fetchRemoteOperatorState() {
+    return apiFetchJson('/api/state').then(function (res) {
+      return (res && res.state && typeof res.state === 'object') ? res.state : null;
+    }).catch(function () {
+      return null;
+    });
+  }
+
+  function pushRemoteOperatorState(toSave) {
+    var payloadStr = '';
+    try {
+      payloadStr = JSON.stringify(toSave);
+    } catch (e) {
+      return;
+    }
+    if (!payloadStr || payloadStr === lastRemotePayloadStr) return;
+    if (remoteStateSaveTimer) window.clearTimeout(remoteStateSaveTimer);
+    remoteStateSaveTimer = window.setTimeout(function () {
+      remoteStateSaveTimer = null;
+      lastRemotePayloadStr = payloadStr;
+      apiFetchJson('/api/state', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: payloadStr
+      }).catch(function () {});
+    }, 250);
+  }
+
   function saveOperatorState(state) {
     try {
       var toSave = {
@@ -447,6 +478,7 @@
         theme: Object.assign({}, state.theme, { bgImageDataUrl: null })
       };
       localStorage.setItem(LS_STATE_KEY, JSON.stringify(toSave));
+      pushRemoteOperatorState(toSave);
     } catch (e) {
       // Ignore quota errors gracefully
     }
@@ -474,7 +506,8 @@
     loadBackgroundImage: loadBackgroundImage,
     removeBackgroundImage: removeBackgroundImage,
     loadOperatorState: loadOperatorState,
-    saveOperatorState: saveOperatorState
+    saveOperatorState: saveOperatorState,
+    fetchRemoteOperatorState: fetchRemoteOperatorState
   };
 
   if (global) {

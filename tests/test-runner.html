@@ -662,6 +662,164 @@
         assertEqual(r.chapter, 13); assertEqual(r.verseStart, 1);
       });
 
+      test('Пошук за словами: тихий стемінг, близькість слів, фільтр СЗ/НЗ, описки, мова', function () {
+        assertTrue(typeof Parser.stemWord === 'function', 'Parser.stemWord має бути функцією');
+        assertEqual(Parser.stemWord('добрий'), Parser.stemWord('доброго'), 'добрий == доброго');
+        assertEqual(Parser.stemWord('пастир'), Parser.stemWord('пастиря'), 'пастир == пастиря');
+        assertEqual(Parser.stemWord('любов'), Parser.stemWord('любові'), 'любов == любові');
+        assertEqual(Parser.stemWord('любов’ю'), Parser.stemWord('любов'), 'любов’ю == любов');
+        assertEqual(Parser.stemWord('бог'), 'бог', 'короткі слова не обрізаються');
+
+        assertEqual(Parser.detectQueryLanguage('не бійся'), 'uk');
+        assertEqual(Parser.detectQueryLanguage('добрый пастырь'), 'ru');
+        assertEqual(Parser.detectQueryLanguage('good shepherd'), 'en');
+        assertEqual(Parser.detectQueryLanguage('благодать'), 'cyr');
+
+        assertTrue(Parser.isEditDist1('блажені', 'блаженні'), '1 пропущена літера');
+        assertTrue(Parser.isEditDist1('воскрсіння', 'воскресіння'), '1 пропущена літера в середині');
+        assertTrue(!Parser.isEditDist1('мир', 'син'), 'короткі слова < 4 не порівнюються');
+        assertTrue(Parser.isFuzzyWordMatch('воскрсиння', 'воскресіння'), '2 описки на довгому слові (>= 8)');
+        assertTrue(Parser.isFuzzyWordMatch('благославений', 'благословенний'), '2 описки на довгому слові (благословенний)');
+        assertTrue(!Parser.isFuzzyWordMatch('слово', 'слава'), 'короткі слова (< 8) не допускають 2 описки');
+
+        var stemMod = {
+          id: 'stem-test',
+          books: [
+            {
+              id: 'PSA',
+              name: 'Псалми',
+              chapters: {
+                '23': { '1': 'Господь доброго серця дає спокій і знає кожного пастиря.' }
+              }
+            },
+            {
+              id: 'MAT',
+              name: 'Матвія',
+              chapters: {
+                '5': { '8': 'Блаженні чисті серцем, бо вони Бога побачать.' }
+              }
+            },
+            {
+              id: 'JHN',
+              name: 'Івана',
+              chapters: {
+                '10': { '11': 'Я — добрий пастир, який віддає своє життя за овець.' },
+                '11': { '25': 'Я є воскресіння і життя.' },
+                '15': { '9': 'Перебувайте в Моїй любові, як і Я в любові Отця.' }
+              }
+            }
+          ]
+        };
+
+        var offRes = Parser.searchText('добрий пастир', stemMod, booksMeta, 10, { stemming: false });
+        assertEqual(offRes.results.length, 1, 'Без стемінгу — лише точний збіг');
+
+        var onRes = Parser.searchText('добрий пастир', stemMod, booksMeta, 10);
+        assertEqual(onRes.results.length, 2, 'Тихий стемінг увімкнено за замовчуванням');
+        assertEqual(onRes.results[0].bookId, 'JHN', 'Точний збіг іде першим');
+
+        var proxMod = {
+          id: 'prox-test',
+          books: [
+            {
+              id: 'GEN',
+              name: 'Буття',
+              chapters: {
+                '1': { '1': 'Спочатку пастир знав багато різних овець і лугів та був добрий чоловік.' }
+              }
+            },
+            {
+              id: 'JHN',
+              name: 'Івана',
+              chapters: {
+                '10': { '14': 'Я знаю Своїх овець як пастир добрий для них.' }
+              }
+            }
+          ]
+        };
+        var proxRes = Parser.searchText('добрий пастир', proxMod, booksMeta, 10, { stemming: false });
+        assertEqual(proxRes.results.length, 2);
+        assertEqual(proxRes.results[0].bookId, 'JHN', 'Вірш із близькими словами має вищий ранг');
+
+        var ntOnly = Parser.searchText('добрий пастир', stemMod, booksMeta, 10, { scope: 'NT' });
+        assertEqual(ntOnly.totalCount, 1, 'Фільтр НЗ виключає Псалми');
+        assertEqual(ntOnly.results[0].bookId, 'JHN');
+
+        var otOnly = Parser.searchText('добрий пастир', stemMod, booksMeta, 10, { scope: 'OT' });
+        assertEqual(otOnly.totalCount, 1, 'Фільтр СЗ знаходить лише Псалми');
+        assertEqual(otOnly.results[0].bookId, 'PSA');
+
+        var fuzzyRes = Parser.searchText('блажені чисті', stemMod, booksMeta, 10);
+        assertEqual(fuzzyRes.fuzzyMatched, true, 'Описка "блажені" спрацьовує через fuzzy');
+        assertEqual(fuzzyRes.results[0].bookId, 'MAT');
+
+        var fuzzyRes2 = Parser.searchText('воскрсіння', stemMod, booksMeta, 10);
+        assertEqual(fuzzyRes2.fuzzyMatched, true, 'Описка "воскрсіння" знаходить "воскресіння"');
+        assertEqual(fuzzyRes2.results[0].bookId, 'JHN');
+
+        var stopMod = {
+          id: 'stop-test',
+          books: [
+            {
+              id: 'MAT',
+              name: 'Матвія',
+              chapters: {
+                '18': { '20': 'Бо де двоє або троє зібрані в Моє Ім’я, там і Я серед них.' }
+              }
+            },
+            {
+              id: 'PSA',
+              name: 'Псалми',
+              chapters: {
+                '119': { '11': 'У серці моєму сховав Я слово Твоє.' }
+              }
+            },
+            {
+              id: 'MRK',
+              name: 'Марка',
+              chapters: {
+                '5': { '36': 'Не бійся, тільки віруй!' },
+                '50': { '1': 'Бійся Господа завжди.' }
+              }
+            }
+          ]
+        };
+        var conjRes = Parser.searchText('де двоє чи троє', stopMod, booksMeta, 10);
+        assertEqual(conjRes.results.length, 1, 'Сполучник чи/або не заважає знайти Матвія 18:20');
+        assertEqual(conjRes.results[0].bookId, 'MAT');
+
+        var prepRes = Parser.searchText('в серці моєму', stopMod, booksMeta, 10);
+        assertEqual(prepRes.results.length, 1, 'Чергування в/у не заважає знайти Пс 119:11');
+        assertEqual(prepRes.results[0].bookId, 'PSA');
+
+        var negRes = Parser.searchText('не бійся', stopMod, booksMeta, 10);
+        assertEqual(negRes.results.length, 1, 'Заперечення "не" НЕ ігнорується як стоп-слово');
+        assertEqual(negRes.results[0].chapter, 5);
+
+        var kirMod = {
+          id: 'kir-test',
+          books: [
+            { id: 'GEN', name: 'Буття', chapters: { '23': { '2': 'І померла Сарра в Кір’ят-Арбі.' } } },
+            { id: 'EXO', name: 'Вихід', chapters: { '26': { '14': 'Зробиш накриття з баранячих шкір.' } } },
+            {
+              id: 'EZR',
+              name: 'Ездри',
+              chapters: {
+                '1': {
+                  '1': 'Першого року владарювання перського царя Кіра.',
+                  '2': 'Так проголошує Кір, перський цар.'
+                }
+              }
+            }
+          ]
+        };
+        var kirRes = Parser.searchText('кір', kirMod, booksMeta, 10);
+        assertEqual(kirRes.totalCount, 3, 'Коротке слово "кір" не знаходить "шкір"');
+        assertEqual(kirRes.results[0].verseStart, 2, 'Ціле слово "Кір" іде першим');
+        assertEqual(kirRes.results[1].verseStart, 1, 'Відмінок "Кіра" іде другим');
+        assertEqual(kirRes.results[2].bookId, 'GEN', 'Складне "Кір’ят-Арбі" іде після Кіра');
+      });
+
       summaryEl.textContent = 'Результат: ' + passed + ' пройдено, ' + failed + ' помилок.';
       summaryEl.className = 'summary ' + (failed === 0 ? 'ok' : 'fail');
     })();

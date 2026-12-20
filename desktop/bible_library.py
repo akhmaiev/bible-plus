@@ -841,7 +841,7 @@ class BibleLibrary:
         try:
             con.execute("CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT)")
             con.execute("CREATE TABLE books (ord INTEGER, id TEXT PRIMARY KEY, name TEXT)")
-            con.execute("CREATE TABLE verses (book_id TEXT, chapter INTEGER, verse INTEGER, text TEXT, norm_text TEXT)")
+            con.execute("CREATE TABLE verses (book_id TEXT, chapter INTEGER, verse INTEGER, text TEXT)")
             meta_rows = [
                 ("id", mod_id),
                 ("name", parsed["name"]),
@@ -860,13 +860,11 @@ class BibleLibrary:
                 for ch_str, ch_obj in book["chapters"].items():
                     ch_num = int(ch_str)
                     for v_str, v_text in ch_obj.items():
-                        verse_rows.append((bid, ch_num, int(v_str), v_text, normalize_for_search(v_text)))
+                        verse_rows.append((bid, ch_num, int(v_str), v_text))
 
             con.executemany("INSERT INTO books VALUES (?, ?, ?)", book_rows)
-            con.executemany("INSERT INTO verses VALUES (?, ?, ?, ?, ?)", verse_rows)
+            con.executemany("INSERT INTO verses VALUES (?, ?, ?, ?)", verse_rows)
             con.execute("CREATE INDEX idx_verses ON verses (book_id, chapter, verse)")
-            con.execute("CREATE VIRTUAL TABLE verses_fts USING fts5(norm_text, content='verses', content_rowid='rowid')")
-            con.execute("INSERT INTO verses_fts(verses_fts) VALUES ('rebuild')")
             con.commit()
         finally:
             con.close()

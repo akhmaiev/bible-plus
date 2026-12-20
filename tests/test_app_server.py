@@ -109,6 +109,35 @@ class TestAppServerSecurity(unittest.TestCase):
         finally:
             conn.close()
 
+    def test_state_endpoint_persists_and_enforces_origin(self):
+        import json
+
+        status, body = self._request("GET", "/api/state")
+        self.assertEqual(status, 200)
+        self.assertEqual(json.loads(body), {"state": None})
+
+        status, _ = self._request(
+            "POST",
+            "/api/state",
+            headers={"Origin": "http://evil.example", "Content-Type": "application/json"},
+            body=b'{"activeModuleId":"x"}',
+        )
+        self.assertEqual(status, 403)
+
+        payload = {"activeModuleId": "ua-cuv-2023", "secondaryModuleId": "ru-synodal-1876"}
+        raw = json.dumps(payload).encode("utf-8")
+        status, _ = self._request(
+            "POST",
+            "/api/state",
+            headers={"Origin": self.base_url, "Content-Type": "application/json", "Content-Length": str(len(raw))},
+            body=raw,
+        )
+        self.assertEqual(status, 200)
+
+        status, body = self._request("GET", "/api/state")
+        self.assertEqual(status, 200)
+        self.assertEqual(json.loads(body), {"state": payload})
+
 
 if __name__ == "__main__":
     unittest.main()

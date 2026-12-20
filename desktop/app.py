@@ -422,6 +422,17 @@ class QuietStaticHandler(SimpleHTTPRequestHandler):
                     return self._send_json(404, {"error": "Модуль не знайдено."})
                 return self._send_json(200, mod)
 
+            if path == "/api/state":
+                state_path = lib.app_dir / "state.json"
+                with lib._lock:
+                    if not state_path.exists():
+                        return self._send_json(200, {"state": None})
+                    try:
+                        loaded = json.loads(state_path.read_text(encoding="utf-8"))
+                    except Exception:
+                        loaded = None
+                return self._send_json(200, {"state": loaded if isinstance(loaded, dict) else None})
+
             if path == "/api/catalog":
                 qs = urllib.parse.parse_qs(parsed_url.query)
                 force = qs.get("refresh", ["0"])[0] in ("1", "true", "yes")
@@ -503,6 +514,17 @@ class QuietStaticHandler(SimpleHTTPRequestHandler):
                 if sys.platform == "win32":
                     os.startfile(str(lib.bibles_dir))
                 return self._send_json(200, {"ok": True, "path": str(lib.bibles_dir)})
+
+            if path == "/api/state":
+                data = self._read_body_json()
+                if not isinstance(data, dict):
+                    raise ValueError("State must be a JSON object")
+                state_path = lib.app_dir / "state.json"
+                tmp_path = lib.app_dir / "state.tmp"
+                with lib._lock:
+                    tmp_path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+                    tmp_path.replace(state_path)
+                return self._send_json(200, {"ok": True})
 
             if path == "/api/catalog/install":
                 data = self._read_body_json()

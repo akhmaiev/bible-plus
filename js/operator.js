@@ -453,7 +453,7 @@
     }
   }
 
-  function highlightText(rawText, query) {
+  function highlightText(rawText, query, fuzzyMode) {
     var safeText = escapeHtml(rawText || '');
     var norm = Parser.normalizeText(query || '');
     if (!norm || norm.length < 2) return safeText;
@@ -461,11 +461,39 @@
       .filter(function (t) { return t.length >= 2; })
       .sort(function (a, b) { return b.length - a.length; });
     if (tokens.length === 0) return safeText;
-    var escapedTokens = tokens.map(function (t) {
-      return t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    var stemSet = Object.create(null);
+    var tokenStems = [];
+    if (typeof Parser.stemWord === 'function') {
+      tokens.forEach(function (t) {
+        var st = t.length >= 3 ? Parser.stemWord(t) : '';
+        tokenStems.push(st);
+        if (st && st.length >= 3) stemSet[st] = true;
+      });
+    }
+    return safeText.replace(/[a-zA-Zа-яА-ЯіІїЇєЄґҐ'’]+/g, function (word) {
+      var wNorm = Parser.normalizeText(word);
+      if (!wNorm || wNorm.length < 2) return word;
+      for (var i = 0; i < tokens.length; i++) {
+        var tok = tokens[i];
+        if (tok.length <= 3 ? wNorm.indexOf(tok) === 0 : wNorm.indexOf(tok) !== -1) {
+          return '<mark class="search-hl">' + word + '</mark>';
+        }
+      }
+      var wStem = typeof Parser.stemWord === 'function' ? Parser.stemWord(wNorm) : '';
+      if (wStem && stemSet[wStem]) {
+        return '<mark class="search-hl">' + word + '</mark>';
+      }
+      if (fuzzyMode && typeof Parser.isFuzzyWordMatch === 'function') {
+        for (var j = 0; j < tokens.length; j++) {
+          if (tokens[j].length >= 4 &&
+              (Parser.isFuzzyWordMatch(tokens[j], wNorm) ||
+               (tokenStems[j] && wStem && Parser.isFuzzyWordMatch(tokenStems[j], wStem)))) {
+            return '<mark class="search-hl">' + word + '</mark>';
+          }
+        }
+      }
+      return word;
     });
-    var re = new RegExp('(' + escapedTokens.join('|') + ')', 'gi');
-    return safeText.replace(re, '<mark class="search-hl">$1</mark>');
   }
 
   function getActiveModule() {
@@ -1664,10 +1692,10 @@
         var isAct = mod.id === state.activeModuleId;
         var shortName = getModuleShortName(mod);
         var tip = (shortName && shortName !== mod.name) ? (mod.name + ' (' + shortName + ')') : mod.name;
-        parts.push('<button type="button" class="module-option' + (isAct ? ' active' : '') + '" data-mod-id="' + escapeHtml(mod.id) + '" title="' + escapeHtml(tip) + '" role="option" aria-selected="' + (isAct ? 'true' : 'false') + '">' +
-          '<span class="module-option-name">' + escapeHtml(mod.name) + '</span>' +
-          '<span class="module-option-check" aria-hidden="true">' + (isAct ? getUiIconSvg('check') : '') + '</span>' +
-          '</button>');
+        parts.push('<label class="module-check-row module-radio-row' + (isAct ? ' is-checked' : '') + '" data-mod-id="' + escapeHtml(mod.id) + '" title="' + escapeHtml(tip) + '" role="option" aria-selected="' + (isAct ? 'true' : 'false') + '">' +
+          '<input type="radio" name="active-module-radio" class="module-checkbox" data-radio-mod-id="' + escapeHtml(mod.id) + '"' + (isAct ? ' checked' : '') + '>' +
+          '<span class="module-check-label">' + escapeHtml(mod.name) + '</span>' +
+          '</label>');
       });
     } else {
       visible.forEach(function (mod) {
@@ -1703,6 +1731,7 @@
 
     el.moduleDropdown.querySelectorAll('[data-mod-id]').forEach(function (btn) {
       btn.addEventListener('click', function (evt) {
+        evt.preventDefault();
         evt.stopPropagation();
         var id = btn.getAttribute('data-mod-id');
         closeModuleDropdown();
@@ -2762,51 +2791,49 @@
   });
 
   // FULL-TEXT SEARCH BOX (Ctrl+F)
+  var textSearchScope = 'all';
+
   function hideTextDropdown() {
     el.textSearchDropdown.classList.add('hidden');
     textItems = [];
     textActiveIndex = 0;
   }
 
-  function renderTextSearchResults(query) {
-    var trimmed = String(query || '').trim();
-    if (!trimmed) {
-      hideTextDropdown();
-      return;
-    }
+  function buildScopeHeaderHtml(totalCount) {
+    var scopes = [
+      { id: 'all', label: t('search.scopeAll') },
+      { id: 'OT', label: t('search.scopeOT') },
+      { id: 'NT', label: t('search.scopeNT') }
+    ];
+    var chips = scopes.map(function (sc) {
+      var act = textSearchScope === sc.id ? ' is-active' : '';
+      return '<button type="button" class="omni-scope-chip' + act + '" data-scope="' + sc.id + '">' + escapeHtml(sc.label) + '</button>';
+    }).join('');
+    var countHtml = totalCount > 0
+      ? '<span class="omni-count-badge">' + escapeHtml(t('search.foundCount', { n: totalCount })) + '</span>'
+      : '';
+    return '<div class="omni-options-bar"><div class="omni-scope-chips">' + chips + '</div>' + countHtml + '</div>';
+  }
 
-    var mod = getActiveModule();
-    var res = Parser.searchText(trimmed, mod, BOOKS_META, 25);
-    textItems = [];
-    textActiveIndex = 0;
+  function bindTextDropdownControls() {
+    el.textSearchDropdown.querySelectorAll('.omni-scope-chip[data-scope]').forEach(function (btn) {
+      btn.addEventListener('mousedown', function (evt) {
+        evt.preventDefault();
+        var nextScope = btn.getAttribute('data-scope') || 'all';
+        if (nextScope === textSearchScope) return;
+        textSearchScope = nextScope;
+        renderTextSearchResults(el.textSearchInput.value);
+      });
+    });
 
-    var html = '';
-    if (res.layoutFixed) {
-      html += '<div class="omni-layout-banner">' + escapeHtml(t('search.layoutFixed')) + ' <strong>' + escapeHtml(res.correctedQuery) + '</strong></div>';
-    }
-
-    if (res.results.length === 0) {
-      html += '<div class="omni-empty">' + escapeHtml(t('search.emptyText', { q: trimmed })) + '</div>';
-    } else {
-      res.results.forEach(function (item, idx) {
-        var s = buildSlide(item.bookId, item.bookName, item.chapter, item.verses);
-        textItems.push(s);
-        html += '<div class="omni-item' + (idx === 0 ? ' active' : '') + '" data-text-idx="' + idx + '">' +
-          '<div class="omni-item-head">' +
-          '<span class="omni-item-ref">' + escapeHtml(s.reference) + '</span>' +
-          '<span class="omni-item-tag">' + escapeHtml(item.score >= 100 ? t('search.tagExact') : t('search.tagWords')) + '</span>' +
-          '</div>' +
-          '<div class="omni-item-text">' + highlightText(s.text, res.correctedQuery || trimmed) + '</div>' +
-          '</div>';
+    var resetScopeBtn = el.textSearchDropdown.querySelector('[data-reset-scope]');
+    if (resetScopeBtn) {
+      resetScopeBtn.addEventListener('mousedown', function (evt) {
+        evt.preventDefault();
+        textSearchScope = 'all';
+        renderTextSearchResults(el.textSearchInput.value);
       });
     }
-
-    if (textItems.length > 0) {
-      html += '<div class="omni-hint-footer"><span>' + escapeHtml(t('search.footerVerses')) + '</span><span>' + escapeHtml(t('search.footerNav')) + '</span></div>';
-    }
-
-    el.textSearchDropdown.innerHTML = html;
-    el.textSearchDropdown.classList.remove('hidden');
 
     el.textSearchDropdown.querySelectorAll('.omni-item[data-text-idx]').forEach(function (itemEl) {
       itemEl.addEventListener('mousedown', function (evt) {
@@ -2820,6 +2847,70 @@
         el.textSearchInput.blur();
       });
     });
+  }
+
+  function renderTextSearchResults(query) {
+    var trimmed = String(query || '').trim();
+    if (!trimmed) {
+      hideTextDropdown();
+      return;
+    }
+
+    var mod = getActiveModule();
+    var res = Parser.searchText(trimmed, mod, BOOKS_META, 25, {
+      stemming: true,
+      fuzzy: true,
+      scope: textSearchScope
+    });
+    textItems = [];
+    textActiveIndex = 0;
+
+    var html = buildScopeHeaderHtml(res.totalCount || res.results.length);
+    if (res.layoutFixed) {
+      html += '<div class="omni-layout-banner">' + escapeHtml(t('search.layoutFixed')) + ' <strong>' + escapeHtml(res.correctedQuery) + '</strong></div>';
+    }
+
+    if (res.results.length > 0) {
+      res.results.forEach(function (item, idx) {
+        var s = buildSlide(item.bookId, item.bookName, item.chapter, item.verses);
+        textItems.push(s);
+        var tagLabel = item.matchType === 'exact'
+          ? t('search.tagExact')
+          : (item.matchType === 'words' ? t('search.tagWords') : (item.matchType === 'forms' ? t('search.tagForms') : t('search.tagFuzzy')));
+        html += '<div class="omni-item' + (idx === 0 ? ' active' : '') + '" data-text-idx="' + idx + '">' +
+          '<div class="omni-item-head">' +
+          '<span class="omni-item-ref">' + escapeHtml(s.reference) + '</span>' +
+          '<span class="omni-item-tag">' + escapeHtml(tagLabel) + '</span>' +
+          '</div>' +
+          '<div class="omni-item-text">' + highlightText(s.text, res.correctedQuery || trimmed, !!res.fuzzyMatched) + '</div>' +
+          '</div>';
+      });
+      html += '<div class="omni-hint-footer"><span>' + escapeHtml(t('search.footerVerses')) + '</span><span>' + escapeHtml(t('search.footerNav')) + '</span></div>';
+      el.textSearchDropdown.innerHTML = html;
+      el.textSearchDropdown.classList.remove('hidden');
+      bindTextDropdownControls();
+      return;
+    }
+
+    if (textSearchScope !== 'all' && mod) {
+      var allRes = Parser.searchText(trimmed, mod, BOOKS_META, 1, {
+        stemming: true,
+        fuzzy: true,
+        scope: 'all'
+      });
+      if (allRes.totalCount > 0) {
+        var scopeLabel = textSearchScope === 'OT' ? t('search.scopeOT') : t('search.scopeNT');
+        html += '<div class="omni-scope-fallback">' +
+          '<span>' + escapeHtml(t('search.scopeFallback', { scope: scopeLabel, n: allRes.totalCount })) + '</span>' +
+          '<button type="button" class="omni-inline-action" data-reset-scope>' + escapeHtml(t('search.scopeShowAll')) + '</button>' +
+          '</div>';
+      }
+    }
+
+    html += '<div class="omni-empty">' + escapeHtml(t('search.emptyText', { q: trimmed })) + '</div>';
+    el.textSearchDropdown.innerHTML = html;
+    el.textSearchDropdown.classList.remove('hidden');
+    bindTextDropdownControls();
   }
 
   function updateTextActiveClass() {
@@ -2842,6 +2933,7 @@
   if (el.textSearchClearBtn) {
     el.textSearchClearBtn.addEventListener('mousedown', function (evt) {
       evt.preventDefault();
+      textSearchScope = 'all';
       el.textSearchInput.value = '';
       updateSearchClearButtons();
       hideTextDropdown();
@@ -4364,7 +4456,9 @@
         arrowMode: state.arrowMode,
         hotkeys: state.hotkeys,
         projectorScreenMode: state.projectorScreenMode,
+        activeModuleId: state.activeModuleId || null,
         secondaryModuleId: state.secondaryModuleId || null,
+        lastSecondaryModuleId: state.lastSecondaryModuleId || null,
         moduleOverrides: state.moduleOverrides,
         theme: Object.assign({}, state.theme, { bgImageDataUrl: null }),
         pinned: state.pinned
@@ -4416,6 +4510,14 @@
           if (cfg.arrowMode) state.arrowMode = cfg.arrowMode;
           if (cfg.hotkeys && typeof cfg.hotkeys === 'object') state.hotkeys = Object.assign({}, Store.DEFAULT_HOTKEYS, cfg.hotkeys);
           if (cfg.projectorScreenMode) state.projectorScreenMode = cfg.projectorScreenMode;
+          if (cfg.activeModuleId && state.modules.some(function (m) { return m.id === cfg.activeModuleId; })) {
+            state.activeModuleId = cfg.activeModuleId;
+          }
+          if (cfg.lastSecondaryModuleId !== undefined) {
+            state.lastSecondaryModuleId = (cfg.lastSecondaryModuleId && state.modules.some(function (m) { return m.id === cfg.lastSecondaryModuleId; }))
+              ? cfg.lastSecondaryModuleId
+              : null;
+          }
           if (cfg.secondaryModuleId !== undefined) {
             var nextSec = cfg.secondaryModuleId || null;
             if (nextSec && (nextSec === state.activeModuleId || !state.modules.some(function (m) { return m.id === nextSec; }))) {
@@ -5753,41 +5855,59 @@
   }, 1500);
 
   // INITIALIZE
-  function init() {
-    var saved = Store.loadOperatorState();
-    if (saved) {
-      if (saved.activeModuleId) state.activeModuleId = saved.activeModuleId;
-      if (saved.secondaryModuleId) state.secondaryModuleId = saved.secondaryModuleId;
-      if (saved.lastSecondaryModuleId) state.lastSecondaryModuleId = saved.lastSecondaryModuleId;
-      if (saved.layout) state.layout = saved.layout;
-      if (saved.splitPct != null && !isNaN(Number(saved.splitPct))) state.splitPct = Number(saved.splitPct);
-      if (saved.bookPickerView === 'list' || saved.bookPickerView === 'tiles') state.bookPickerView = saved.bookPickerView;
-      if (saved.uiTheme) state.uiTheme = saved.uiTheme;
-      if (saved.uiLang === 'uk' || saved.uiLang === 'en') state.uiLang = saved.uiLang;
-      if (saved.verseFontSize != null) state.verseFontSize = Number(saved.verseFontSize) || 14;
-      else if (saved.uiFontSize) state.verseFontSize = saved.uiFontSize === 'compact' ? 12 : (saved.uiFontSize === 'large' ? 16 : 14);
-      if (typeof saved.showVerseFontButtons === 'boolean') state.showVerseFontButtons = saved.showVerseFontButtons;
-      if (saved.uiZoom != null) state.uiZoom = Number(saved.uiZoom) || 1.1;
-      if (saved.arrowMode) state.arrowMode = saved.arrowMode;
-      if (saved.hotkeys && typeof saved.hotkeys === 'object') state.hotkeys = Object.assign({}, Store.DEFAULT_HOTKEYS, saved.hotkeys);
-      if (saved.projectorScreenMode) state.projectorScreenMode = saved.projectorScreenMode;
-      if (saved.moduleOverrides && typeof saved.moduleOverrides === 'object') state.moduleOverrides = saved.moduleOverrides;
-      if (Array.isArray(saved.pinned)) state.pinned = saved.pinned.slice(0, MAX_PINNED);
-      else if (Array.isArray(saved.playlist)) state.pinned = saved.playlist.slice(0, MAX_PINNED);
-      if (Array.isArray(saved.history)) state.history = saved.history;
-      if (saved.theme) state.theme = Object.assign({}, Store.DEFAULT_THEME, saved.theme);
-    }
+  function applySavedOperatorState(saved) {
+    if (!saved || typeof saved !== 'object') return;
+    if (saved.activeModuleId) state.activeModuleId = saved.activeModuleId;
+    if (saved.secondaryModuleId) state.secondaryModuleId = saved.secondaryModuleId;
+    if (saved.lastSecondaryModuleId) state.lastSecondaryModuleId = saved.lastSecondaryModuleId;
+    if (saved.layout) state.layout = saved.layout;
+    if (saved.splitPct != null && !isNaN(Number(saved.splitPct))) state.splitPct = Number(saved.splitPct);
+    if (saved.bookPickerView === 'list' || saved.bookPickerView === 'tiles') state.bookPickerView = saved.bookPickerView;
+    if (saved.uiTheme) state.uiTheme = saved.uiTheme;
+    if (saved.uiLang === 'uk' || saved.uiLang === 'en') state.uiLang = saved.uiLang;
+    if (saved.verseFontSize != null) state.verseFontSize = Number(saved.verseFontSize) || 14;
+    else if (saved.uiFontSize) state.verseFontSize = saved.uiFontSize === 'compact' ? 12 : (saved.uiFontSize === 'large' ? 16 : 14);
+    if (typeof saved.showVerseFontButtons === 'boolean') state.showVerseFontButtons = saved.showVerseFontButtons;
+    if (saved.uiZoom != null) state.uiZoom = Number(saved.uiZoom) || 1.1;
+    if (saved.arrowMode) state.arrowMode = saved.arrowMode;
+    if (saved.hotkeys && typeof saved.hotkeys === 'object') state.hotkeys = Object.assign({}, Store.DEFAULT_HOTKEYS, saved.hotkeys);
+    if (saved.projectorScreenMode) state.projectorScreenMode = saved.projectorScreenMode;
+    if (saved.moduleOverrides && typeof saved.moduleOverrides === 'object') state.moduleOverrides = saved.moduleOverrides;
+    if (Array.isArray(saved.pinned)) state.pinned = saved.pinned.slice(0, MAX_PINNED);
+    else if (Array.isArray(saved.playlist)) state.pinned = saved.playlist.slice(0, MAX_PINNED);
+    if (Array.isArray(saved.history)) state.history = saved.history;
+    if (saved.theme) state.theme = Object.assign({}, Store.DEFAULT_THEME, saved.theme);
+  }
 
+  function applyVisualAndBehaviorState() {
     setBookPickerView(state.bookPickerView || 'tiles', false);
-
     applyUiTheme();
     applyVerseFontSize();
     applyVerseFontButtonsVisibility();
     applyUiZoom();
     applyBehaviorControls();
     applyLayout();
+  }
 
-    Store.fetchCatalogMeta().then(function (catalogRes) {
+  function init() {
+    var localSaved = Store.loadOperatorState();
+    applySavedOperatorState(localSaved);
+    applyVisualAndBehaviorState();
+
+    var remoteStatePromise = typeof Store.fetchRemoteOperatorState === 'function'
+      ? Store.fetchRemoteOperatorState()
+      : Promise.resolve(null);
+
+    Promise.all([Store.fetchCatalogMeta(), remoteStatePromise]).then(function (pair) {
+      var catalogRes = pair[0];
+      var remoteSaved = pair[1];
+      if (remoteSaved) {
+        applySavedOperatorState(remoteSaved);
+        applyVisualAndBehaviorState();
+      } else if (localSaved) {
+        persistState();
+      }
+
       var modules = (catalogRes && Array.isArray(catalogRes.modules)) ? catalogRes.modules : [];
       state.modules = modules;
       if (!modules.some(function (m) { return m.id === state.activeModuleId; }) && modules.length > 0) {
@@ -5803,12 +5923,23 @@
         renderHistory();
         renderAppearanceControls();
 
-        // Default preview: Івана 3:16
+        // Default preview: Івана 3:16 (or first available verse in partial Bibles)
         var mod = getActiveModule();
         if (mod) {
           var initSearch = Parser.searchBible('Ів 3:16', mod, BOOKS_META);
           if (initSearch.type === 'reference' && initSearch.available) {
             setPreview(buildSlide(initSearch.bookId, initSearch.bookName, initSearch.chapter, initSearch.verses), true);
+          } else if (Array.isArray(mod.books) && mod.books.length > 0) {
+            var b0 = mod.books[0];
+            var chKeys0 = Object.keys(b0.chapters || {}).map(Number).filter(function (n) { return !isNaN(n); }).sort(function (a, b) { return a - b; });
+            if (chKeys0.length > 0) {
+              var ch0 = chKeys0[0];
+              var vKeys0 = Object.keys(b0.chapters[String(ch0)] || {}).map(Number).filter(function (n) { return !isNaN(n); }).sort(function (a, b) { return a - b; });
+              if (vKeys0.length > 0) {
+                var v0 = vKeys0[0];
+                setPreview(buildSlide(b0.id, b0.name, ch0, [{ verse: v0, text: String(b0.chapters[String(ch0)][String(v0)]) }]), true);
+              }
+            }
           }
         }
 
