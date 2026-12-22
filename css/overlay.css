@@ -118,7 +118,8 @@ body.overlay-body.is-preview {
   font-family: Calibri, Candara, "Segoe UI", Arial, sans-serif;
 }
 
-.overlay-box.ref-top {
+.overlay-box.ref-top,
+.overlay-box.ref-v-top {
   flex-direction: column-reverse;
 }
 
@@ -141,6 +142,11 @@ body.overlay-body.is-preview {
 .overlay-box.align-left .overlay-verse-wrap {
   justify-content: flex-start;
   text-align: left;
+}
+
+.overlay-box.align-right .overlay-verse-wrap {
+  justify-content: flex-end;
+  text-align: right;
 }
 
 .overlay-verse-text {
@@ -177,17 +183,24 @@ body.overlay-body.is-preview {
   padding-top: 2vh;
 }
 
-.overlay-box.ref-top .overlay-ref-bar {
+.overlay-box.ref-top .overlay-ref-bar,
+.overlay-box.ref-v-top .overlay-ref-bar {
   padding-top: 0;
   padding-bottom: 0.45em;
 }
 
-.overlay-box.ref-bottom-right .overlay-ref-bar {
+.overlay-box.ref-bottom-right .overlay-ref-bar,
+.overlay-box.ref-h-right .overlay-ref-bar {
   justify-content: flex-end;
 }
 
+.overlay-box.ref-h-left .overlay-ref-bar {
+  justify-content: flex-start;
+}
+
 .overlay-box.ref-bottom-center .overlay-ref-bar,
-.overlay-box.ref-top .overlay-ref-bar {
+.overlay-box.ref-top .overlay-ref-bar,
+.overlay-box.ref-h-center .overlay-ref-bar {
   justify-content: center;
 }
 
@@ -212,9 +225,9 @@ body.overlay-body.is-preview {
 }
 
 /* Dual translation overrides for overlay readability */
-.overlay-box.align-left .dual-divider {
-  margin-left: 0;
-  margin-right: auto;
+.overlay-box .dual-end-tr {
+  font-size: calc(var(--dual-end-tr-scale, 0.7) * 1em);
+  color: var(--overlay-ref-color, #93c5fd);
 }
 
 .overlay-box.sec-style-warm .dual-secondary-text {

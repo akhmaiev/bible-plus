@@ -30,18 +30,23 @@
     bgImageDataUrl: null,
     dimOpacity: 0.55,
     fontFamily: 'sans',
-    fontScale: 1.0,
-    refScale: 1.0,
+    maxFontSize: 84,
+    refSize: 50,
     fontWeight: '600',
     lineHeight: 1.32,
     paddingPct: 7,
-    transitionMs: 240,
+    transitionMs: 420,
     textAlign: 'center',
-    refPosition: 'bottom-right',
+    refAlign: 'right',
+    refVPos: 'bottom',
     showTranslation: true,
+    showDualTranslation: true,
+    dualTrScale: 0.7,
+    showDualDivider: true,
     secondaryScale: 1,
-    secondaryStyle: 'dim',
-    dualRefMode: 'smart'
+    secondaryStyle: 'warm',
+    dualRefMode: 'bottom-combined',
+    dualLayout: 'stack'
   };
 
   var currentHotkeys = {
@@ -57,6 +62,7 @@
   var lastRenderedKey = '';
   var cursorTimer = null;
   var fadeTimer = null;
+  var fsHintTimer = null;
 
   function clearFadeTimer() {
     if (fadeTimer) {
@@ -82,7 +88,7 @@
 
   function getDualRefMode() {
     var m = currentTheme && currentTheme.dualRefMode;
-    return (m === 'under-each' || m === 'bottom-combined' || m === 'smart') ? m : 'smart';
+    return (m === 'inline-end' || m === 'smart') ? 'inline-end' : 'bottom-combined';
   }
 
   function hasDualNumberDiff(slide) {
@@ -118,25 +124,16 @@
     }
     if (slide && slide.secondary && slide.secondary.text) {
       var mode = getDualRefMode();
-      var diff = hasDualNumberDiff(slide);
+      var showTr = currentTheme.showDualTranslation !== false;
       var pTr = formatTranslationLabel(slide.translation);
       var sTr = formatTranslationLabel(slide.secondary.translation);
-      var pInline = '';
-      var sInline = '';
-      if (mode === 'under-each' || (mode === 'smart' && diff)) {
-        pInline = '<div class="dual-inline-ref">' + escapeHtml(slide.reference || '') +
-          ' <span class="dual-inline-tr">' + escapeHtml(pTr) + '</span></div>';
-        sInline = '<div class="dual-inline-ref dual-inline-ref-sec">' + escapeHtml(slide.secondary.reference || '') +
-          ' <span class="dual-inline-tr">' + escapeHtml(sTr) + '</span></div>';
-      } else if (mode === 'smart') {
-        pInline = '<div class="dual-inline-ref"><span class="dual-inline-tr">' + escapeHtml(pTr) + '</span></div>';
-        sInline = '<div class="dual-inline-ref dual-inline-ref-sec"><span class="dual-inline-tr">' + escapeHtml(sTr) + '</span></div>';
-      }
-      return '<div class="dual-primary-text">' + primaryHtml + '</div>' +
-        pInline +
+      var pEnd = (mode === 'inline-end' && showTr && pTr) ? (' <span class="dual-end-tr">' + escapeHtml(pTr) + '</span>') : '';
+      var sEnd = (mode === 'inline-end' && showTr && sTr) ? (' <span class="dual-end-tr">' + escapeHtml(sTr) + '</span>') : '';
+      return '<div class="dual-layout">' +
+        '<div class="dual-col dual-col-primary"><div class="dual-primary-text">' + primaryHtml + pEnd + '</div></div>' +
         '<div class="dual-divider" aria-hidden="true"></div>' +
-        '<div class="dual-secondary-text">' + escapeHtml(slide.secondary.text) + '</div>' +
-        sInline;
+        '<div class="dual-col dual-col-secondary"><div class="dual-secondary-text">' + escapeHtml(slide.secondary.text) + sEnd + '</div></div>' +
+        '</div>';
     }
     return primaryHtml;
   }
@@ -151,26 +148,31 @@
     }
     if (currentLive.secondary && currentLive.secondary.text) {
       var mode = getDualRefMode();
+      var showTr = currentTheme.showDualTranslation !== false;
       var diff = hasDualNumberDiff(currentLive);
       var pTr = formatTranslationLabel(currentLive.translation);
       var sTr = formatTranslationLabel(currentLive.secondary.translation);
-      if (mode === 'under-each' || (mode === 'smart' && diff)) {
-        referenceBar.style.display = 'none';
-        referenceText.textContent = '';
-        translationText.textContent = '';
-        translationText.style.display = 'none';
-      } else if (mode === 'smart') {
-        referenceBar.style.display = '';
-        referenceText.textContent = currentLive.reference || '';
-        translationText.textContent = '';
-        translationText.style.display = 'none';
-      } else {
-        referenceBar.style.display = '';
+      referenceBar.style.display = '';
+      translationText.textContent = '';
+      translationText.style.display = 'none';
+      if (mode === 'inline-end') {
+        if (diff) {
+          referenceText.innerHTML = escapeHtml(currentLive.reference || '') +
+            '<span class="slide-ref-dot">•</span>' +
+            escapeHtml(currentLive.secondary.reference || '');
+        } else {
+          referenceText.textContent = currentLive.reference || '';
+        }
+      } else if (showTr) {
         referenceText.innerHTML = escapeHtml(currentLive.reference || '') + ' <span class="slide-ref-tr">' + escapeHtml(pTr) + '</span>' +
           '<span class="slide-ref-dot">•</span>' +
           escapeHtml(currentLive.secondary.reference || '') + ' <span class="slide-ref-tr">' + escapeHtml(sTr) + '</span>';
-        translationText.textContent = '';
-        translationText.style.display = 'none';
+      } else if (diff) {
+        referenceText.innerHTML = escapeHtml(currentLive.reference || '') +
+          '<span class="slide-ref-dot">•</span>' +
+          escapeHtml(currentLive.secondary.reference || '');
+      } else {
+        referenceText.textContent = currentLive.reference || '';
       }
     } else {
       referenceBar.style.display = '';
@@ -180,57 +182,47 @@
     }
   }
 
-  function fitText(pass) {
+  function fitText() {
     if (!verseWrap || !verseText) return;
     if (!verseText.textContent.trim()) return;
+
+    var isDual = !!verseText.querySelector('.dual-secondary-text');
+    var isDualCols = isDual && contentLayer.classList.contains('dual-layout-columns');
+    var stageH = stage.clientHeight || window.innerHeight || 720;
+    var refSizeBase = Number(currentTheme.refSize) || 50;
+    var refPx = Math.max(14, Math.round((refSizeBase / 1080) * stageH));
+    var hasRefBar = !!(referenceBar && referenceBar.style.display !== 'none' && referenceText);
+
+    if (hasRefBar) {
+      referenceText.style.fontSize = refPx + 'px';
+      if (translationText) translationText.style.fontSize = Math.max(12, Math.round(refPx * 0.84)) + 'px';
+    }
 
     var maxH = verseWrap.clientHeight;
     var maxW = verseWrap.clientWidth + 1;
     if (maxH <= 0 || maxW <= 0) return;
 
-    var scale = Number(currentTheme.fontScale) || 1.0;
     var minFont = 14;
+    var maxFontBase = Number(currentTheme.maxFontSize) || 84;
+    var cap = Math.max(minFont, Math.round((maxFontBase / 1080) * stageH));
+    if (isDualCols) cap = Math.max(minFont, Math.round(cap * 0.86));
+    else if (isDual) cap = Math.max(minFont, Math.round(cap * 0.88));
 
-    function binaryFit(targetH, cap) {
-      var low = minFont;
-      var high = Math.max(minFont, cap);
-      var best = minFont;
-      while (low <= high) {
-        var mid = Math.floor((low + high) / 2);
-        verseText.style.fontSize = mid + 'px';
-        if (verseText.scrollHeight <= targetH && verseText.scrollWidth <= maxW) {
-          best = mid;
-          low = mid + 1;
-        } else {
-          high = mid - 1;
-        }
-      }
-      return best;
-    }
-
-    var baseCap = Math.round(Math.min(maxH * 0.15, maxW * 0.055));
-    var fitAt100 = binaryFit(Math.floor(maxH * 0.74), baseCap);
-
-    var hardCap = Math.round(Math.min(maxH * 0.42, maxW * 0.15));
-    var hardMaxFit = binaryFit(Math.floor(maxH * 0.98), hardCap);
-
-    var desired = Math.round(fitAt100 * scale);
-    var finalSize = Math.max(minFont, Math.min(hardMaxFit, desired));
-    verseText.style.fontSize = finalSize + 'px';
-
-    if (referenceBar && referenceBar.style.display !== 'none' && referenceText) {
-      var rScale = Number(currentTheme.refScale) || 1.0;
-      var stageW = stage.clientWidth || window.innerWidth || 1280;
-      var maxRefPx = Math.round(stageW * 0.044 * rScale);
-      var refPx = Math.max(14, Math.min(maxRefPx, Math.round(finalSize * 0.68 * rScale)));
-      var trPx = Math.max(12, Math.round(refPx * 0.84));
-      var prevRefPx = parseFloat(referenceText.style.fontSize) || 0;
-      referenceText.style.fontSize = refPx + 'px';
-      if (translationText) translationText.style.fontSize = trPx + 'px';
-      if (!pass && Math.abs(refPx - prevRefPx) > 2) {
-        fitText(1);
+    var low = minFont;
+    var high = cap;
+    var best = minFont;
+    var targetH = Math.floor(maxH * 0.94);
+    while (low <= high) {
+      var mid = Math.floor((low + high) / 2);
+      verseText.style.fontSize = mid + 'px';
+      if (verseText.scrollHeight <= targetH && verseText.scrollWidth <= maxW) {
+        best = mid;
+        low = mid + 1;
+      } else {
+        high = mid - 1;
       }
     }
+    verseText.style.fontSize = best + 'px';
   }
 
   function isLightColor(hex) {
@@ -244,17 +236,32 @@
 
   function updateReferenceSize() {
     if (!stage || !referenceText || !translationText) return;
-    var stageW = stage.clientWidth || window.innerWidth || 1280;
-    var refScale = Number(currentTheme.refScale) || 1.0;
-    var refPx = Math.max(16, Math.round(stageW * 0.038 * refScale));
-    var trPx = Math.max(13, Math.round(refPx * 0.82));
+    var stageH = stage.clientHeight || window.innerHeight || 720;
+    var refSizeBase = Number(currentTheme.refSize) || 50;
+    var refPx = Math.max(14, Math.round((refSizeBase / 1080) * stageH));
+    var trPx = Math.max(12, Math.round(refPx * 0.84));
     referenceText.style.fontSize = refPx + 'px';
     translationText.style.fontSize = trPx + 'px';
   }
 
   function applyTheme(theme) {
     if (!theme) return;
-    currentTheme = Object.assign({}, currentTheme, theme);
+    var merged = Object.assign({}, currentTheme, theme);
+    if (theme.maxFontSize == null && theme.fontScale != null) {
+      merged.maxFontSize = Math.max(44, Math.min(120, Math.round(84 * Number(theme.fontScale))));
+    }
+    if (theme.refSize == null && theme.refScale != null) {
+      merged.refSize = Math.max(24, Math.min(72, Math.round(50 * Number(theme.refScale))));
+    }
+    if (theme.refAlign == null && theme.refPosition != null) {
+      merged.refAlign = (theme.refPosition === 'top' || theme.refPosition === 'bottom-center') ? 'center' : 'right';
+    }
+    if (theme.refVPos == null && theme.refPosition != null) {
+      merged.refVPos = (theme.refPosition === 'top') ? 'top' : 'bottom';
+    }
+    merged.fontWeight = (String(merged.fontWeight || '600') === '400') ? '400' : '600';
+    merged.paddingPct = (Number(merged.paddingPct) === 4) ? 4 : 7;
+    currentTheme = merged;
 
     var isLightBg = !currentTheme.bgImageDataUrl && isLightColor(currentTheme.bgColor);
     stage.style.backgroundColor = currentTheme.bgColor || '#070b14';
@@ -297,17 +304,20 @@
       : 'sans';
     contentLayer.classList.remove('font-sans', 'font-verdana', 'font-calibri', 'font-serif');
     contentLayer.classList.add('font-' + fontId);
-    contentLayer.classList.toggle('align-left', currentTheme.textAlign === 'left');
-    contentLayer.classList.toggle('align-center', currentTheme.textAlign !== 'left');
+    contentLayer.classList.remove('align-left', 'align-center', 'align-right');
+    var tAlign = (currentTheme.textAlign === 'left' || currentTheme.textAlign === 'right') ? currentTheme.textAlign : 'center';
+    contentLayer.classList.add('align-' + tAlign);
 
-    contentLayer.classList.remove('ref-bottom-right', 'ref-bottom-center', 'ref-top');
-    contentLayer.classList.add('ref-' + (currentTheme.refPosition || 'bottom-right'));
+    contentLayer.classList.remove('ref-bottom-right', 'ref-bottom-center', 'ref-top', 'ref-v-top', 'ref-v-bottom', 'ref-h-left', 'ref-h-center', 'ref-h-right');
+    contentLayer.classList.add('ref-v-' + (currentTheme.refVPos === 'top' ? 'top' : 'bottom'));
+    var rAlign = (currentTheme.refAlign === 'left' || currentTheme.refAlign === 'center') ? currentTheme.refAlign : 'right';
+    contentLayer.classList.add('ref-h-' + rAlign);
 
-    var secScale = Number(currentTheme.secondaryScale);
-    if (!secScale || secScale < 0.5) secScale = 1;
-    contentLayer.style.setProperty('--secondary-scale', String(secScale));
+    contentLayer.style.setProperty('--secondary-scale', '1');
+    contentLayer.style.setProperty('--dual-end-tr-scale', String(Number(currentTheme.dualTrScale) || 0.7));
     contentLayer.style.setProperty('--slide-ref-color', currentTheme.refColor || '#93c5fd');
-    contentLayer.style.setProperty('--ref-scale', String(Number(currentTheme.refScale) || 1.0));
+    contentLayer.classList.toggle('dual-layout-columns', currentTheme.dualLayout === 'columns');
+    contentLayer.classList.toggle('hide-dual-divider', currentTheme.showDualDivider === false);
     var secStyle = ['dim', 'warm', 'italic', 'same'].indexOf(currentTheme.secondaryStyle) !== -1
       ? currentTheme.secondaryStyle
       : 'dim';
@@ -384,10 +394,23 @@
   }
 
   // Fullscreen hint management
-  function updateFullscreenHint() {
-    var isFs = !!(document.fullscreenElement || document.webkitFullscreenElement ||
+  function isWindowFullscreen() {
+    return !!(document.fullscreenElement || document.webkitFullscreenElement ||
       (window.innerHeight >= screen.height - 2 && window.innerWidth >= screen.width - 2));
+  }
+
+  function updateFullscreenHint() {
+    if (fsHintTimer) {
+      window.clearTimeout(fsHintTimer);
+      fsHintTimer = null;
+    }
+    var isFs = isWindowFullscreen();
     fullscreenHint.classList.toggle('hidden', isFs);
+    if (!isFs) {
+      fsHintTimer = window.setTimeout(function () {
+        fullscreenHint.classList.add('hidden');
+      }, 4000);
+    }
   }
 
   function toggleFullscreen() {
@@ -523,6 +546,17 @@
   }
 
   document.addEventListener('keydown', function (evt) {
+    if (evt.key === 'Escape') {
+      if (isWindowFullscreen()) {
+        evt.preventDefault();
+        if (document.fullscreenElement && document.exitFullscreen) {
+          document.exitFullscreen().catch(function () {});
+        } else if (window.pywebview && window.pywebview.api && typeof window.pywebview.api.toggle_projector_fullscreen === 'function') {
+          window.pywebview.api.toggle_projector_fullscreen();
+        }
+      }
+      return;
+    }
     if (evt.key === 'F11') {
       evt.preventDefault();
       toggleFullscreen();

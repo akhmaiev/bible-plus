@@ -24,7 +24,7 @@ DEFAULT_LAN_PORT = 17821
 MAX_REQUEST_BODY_BYTES = 50 * 1024 * 1024
 APP_TITLE = "Bible Plus"
 PROJECTOR_TITLE = "Проєктор — Bible Plus"
-STAGE_TITLE = "Стейдж-екран — Bible Plus"
+STAGE_TITLE = "Суфлер — Bible Plus"
 
 # (is_dark, caption_hex, text_hex, border_hex)
 UI_TITLEBAR_THEMES = {

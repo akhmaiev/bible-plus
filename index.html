@@ -54,9 +54,9 @@
       <div class="search-box-wrap search-ref-wrap">
         <div class="omnibox">
           <span class="omnibox-icon" aria-hidden="true">
-            <svg class="omnibox-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M2 5.5A2.5 2.5 0 0 1 4.5 3H9a3 3 0 0 1 3 3v14a2.5 2.5 0 0 0-2.5-2.5H4.5A2.5 2.5 0 0 1 2 15V5.5z"/>
-              <path d="M22 5.5A2.5 2.5 0 0 0 19.5 3H15a3 3 0 0 0-3 3v14a2.5 2.5 0 0 1 2.5-2.5h5A2.5 2.5 0 0 0 22 15V5.5z"/>
+            <svg class="omnibox-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="11" cy="11" r="7"/>
+              <line x1="21" y1="21" x2="16.65" y2="16.65"/>
             </svg>
           </span>
           <input
@@ -73,14 +73,18 @@
         <div id="refSearchDropdown" class="omnibox-dropdown hidden"></div>
       </div>
 
+      <div class="module-picker" id="modulePicker">
+        <button id="modulePickerBtn" class="btn-module-picker" type="button" aria-haspopup="listbox" aria-expanded="false" title="Переклад Біблії" data-i18n-title="topbar.translationTitle">
+          <span id="modulePickerLabel" class="module-picker-label" data-i18n="topbar.translationDefault">Переклад</span>
+          <span class="module-picker-caret" aria-hidden="true"><svg class="ui-svg" viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg></span>
+        </button>
+        <div id="moduleDropdown" class="module-dropdown hidden" role="listbox" aria-label="Переклад Біблії" data-i18n-aria="topbar.translationTitle"></div>
+      </div>
+    </div>
+
+    <div class="topbar-right">
       <div class="search-box-wrap search-text-wrap">
         <div class="omnibox">
-          <span class="omnibox-icon" aria-hidden="true">
-            <svg class="omnibox-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <circle cx="11" cy="11" r="7"/>
-              <line x1="21" y1="21" x2="16.65" y2="16.65"/>
-            </svg>
-          </span>
           <input
             id="textSearchInput"
             type="text"
@@ -93,16 +97,6 @@
           <kbd id="kbdSearchText" class="omnibox-kbd">S</kbd>
         </div>
         <div id="textSearchDropdown" class="omnibox-dropdown hidden"></div>
-      </div>
-    </div>
-
-    <div class="topbar-right">
-      <div class="module-picker" id="modulePicker">
-        <button id="modulePickerBtn" class="btn-module-picker" type="button" aria-haspopup="listbox" aria-expanded="false" title="Переклад Біблії" data-i18n-title="topbar.translationTitle">
-          <span id="modulePickerLabel" class="module-picker-label" data-i18n="topbar.translationDefault">Переклад</span>
-          <span class="module-picker-caret" aria-hidden="true"><svg class="ui-svg" viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg></span>
-        </button>
-        <div id="moduleDropdown" class="module-dropdown hidden" role="listbox" aria-label="Переклад Біблії" data-i18n-aria="topbar.translationTitle"></div>
       </div>
 
       <div class="topbar-actions">
@@ -209,7 +203,6 @@
                 </div>
               </div>
               <div class="slide-blackout" id="liveBlackout"></div>
-              <div class="mini-empty-overlay" id="liveEmptyOverlay" data-i18n="monitor.liveEmpty">Екран порожній</div>
             </div>
           </div>
         </div>
@@ -245,9 +238,8 @@
           <button class="tab-btn" data-tab="appearance" type="button" data-i18n="tabs.appearance">
             Оформлення
           </button>
-          <button class="tab-btn" data-tab="projector" type="button">
-            <span class="tab-status-dot" id="screenTabDot" aria-hidden="true"></span>
-            <span data-i18n="tabs.screen">Екран</span>
+          <button class="tab-btn" data-tab="projector" type="button" data-i18n="tabs.screens">
+            Екрани
           </button>
         </div>
 
@@ -265,294 +257,373 @@
 
           <!-- APPEARANCE TAB -->
           <div class="tab-content" id="tab-appearance">
-            <div class="appearance-grid">
-              <div class="setting-group setting-group-wide">
-                <div class="setting-label" data-i18n="app.themeBg">Тема фону</div>
-                <div id="themePresetsRow" class="presets-row"></div>
-              </div>
+            <div class="subtabs-layout">
+              <nav class="subtabs-nav" aria-label="Appearance sections">
+                <button class="subtab-btn active" data-app-subtab="bg" type="button" data-i18n="app.subBg">Фон</button>
+                <button class="subtab-btn" data-app-subtab="text" type="button" data-i18n="app.subText">Текст</button>
+                <button class="subtab-btn" data-app-subtab="ref" type="button" data-i18n="app.subRef">Підпис</button>
+                <button class="subtab-btn" data-app-subtab="dual" type="button" data-i18n="app.subDual">2 переклади</button>
+              </nav>
 
-              <div class="setting-group">
-                <div class="setting-label" data-i18n="app.bgImage">Локальна статична картинка фону</div>
-                <div class="bg-upload-row">
-                  <button id="uploadBgBtn" class="btn btn-secondary btn-sm" type="button" data-i18n="app.chooseImage">Вибрати картинку…</button>
-                  <button id="removeBgBtn" class="btn btn-ghost btn-sm hidden" type="button" data-i18n="app.removeImage">Прибрати</button>
-                  <span id="bgFileName" class="muted small-text">Не вибрано</span>
-                  <input id="uploadBgInput" type="file" accept="image/*" hidden>
-                </div>
-              </div>
+              <div class="subtabs-content">
+                <div class="subtab-pane active" id="app-subtab-bg">
+                  <div class="subtab-grid">
+                    <div class="setting-group setting-group-wide">
+                      <div class="setting-label" data-i18n="app.themeBg">Тема фону</div>
+                      <div id="themePresetsRow" class="presets-row"></div>
+                    </div>
 
-              <div class="setting-group">
-                <div class="setting-label">
-                  <span data-i18n="app.dim">Затемнення фону:</span> <strong id="dimValueLabel">55%</strong>
-                </div>
-                <input id="dimSlider" type="range" min="0" max="90" step="1" value="55">
-              </div>
+                    <div class="setting-group">
+                      <div class="setting-label" data-i18n="app.bgImage">Локальна статична картинка фону</div>
+                      <div class="bg-upload-row">
+                        <button id="uploadBgBtn" class="btn btn-secondary btn-sm" type="button" data-i18n="app.chooseImage">Вибрати картинку…</button>
+                        <button id="removeBgBtn" class="btn btn-ghost btn-sm hidden" type="button" data-i18n="app.removeImage">Прибрати</button>
+                        <span id="bgFileName" class="muted small-text">Не вибрано</span>
+                        <input id="uploadBgInput" type="file" accept="image/*" hidden>
+                      </div>
+                    </div>
 
-              <div class="setting-group">
-                <div class="setting-label">
-                  <span data-i18n="app.fontScale">Масштаб тексту:</span> <strong id="fontScaleValueLabel">100%</strong>
-                </div>
-                <input id="fontScaleSlider" type="range" min="50" max="180" step="5" value="100">
-              </div>
+                    <div class="setting-group">
+                      <div class="setting-label">
+                        <span data-i18n="app.dim">Затемнення фону:</span> <strong id="dimValueLabel">55%</strong>
+                        <button class="slider-reset-btn is-default" data-reset-field="dimOpacity" type="button" title="Повернути за замовчуванням" aria-label="Повернути за замовчуванням" data-i18n-title="app.resetFieldTitle" data-i18n-aria="app.resetFieldTitle"><svg viewBox="0 0 16 16" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7.5A5 5 0 1 1 4.5 11.2"/><path d="M3 3.5v4h4"/></svg></button>
+                      </div>
+                      <input id="dimSlider" type="range" min="0" max="90" step="1" value="55">
+                    </div>
 
-              <div class="setting-group">
-                <div class="setting-label" data-i18n="app.font">Шрифт</div>
-                <select id="fontFamilySelect" class="settings-select appearance-select" aria-label="Шрифт слайду" data-i18n-aria="app.font">
-                  <optgroup label="Без засічок" data-i18n-label="app.fontGroupSans">
-                    <option value="sans" selected data-i18n="app.fontSans">Segoe UI (Стандарт)</option>
-                    <option value="verdana" data-i18n="app.fontVerdana">Verdana (Широкий)</option>
-                    <option value="calibri" data-i18n="app.fontCalibri">Calibri (М’який)</option>
-                  </optgroup>
-                  <optgroup label="Із засічками" data-i18n-label="app.fontGroupSerif">
-                    <option value="serif" data-i18n="app.fontSerif">Georgia (Із засічками)</option>
-                  </optgroup>
-                </select>
-              </div>
-
-              <div class="setting-group">
-                <div class="setting-label" data-i18n="app.weight">Жирність тексту</div>
-                <div class="segmented">
-                  <button class="seg-btn" data-weight="400" type="button" data-i18n="app.weight400">Звичайний</button>
-                  <button class="seg-btn active" data-weight="600" type="button" data-i18n="app.weight600">Напівжирний</button>
-                  <button class="seg-btn" data-weight="700" type="button" data-i18n="app.weight700">Жирний</button>
-                </div>
-              </div>
-
-              <div class="setting-group">
-                <div class="setting-label" data-i18n="app.align">Вирівнювання тексту</div>
-                <div class="segmented">
-                  <button class="seg-btn active" data-align="center" type="button" data-i18n="app.alignCenter">По центру</button>
-                  <button class="seg-btn" data-align="left" type="button" data-i18n="app.alignLeft">Ліворуч</button>
-                </div>
-              </div>
-            </div>
-
-            <details class="appearance-advanced">
-              <summary class="appearance-advanced-summary"><svg class="ui-svg advanced-chevron-svg" viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3.5L10.5 8 6 12.5"/></svg><span data-i18n="app.advanced">Детальніше</span></summary>
-              <div class="appearance-grid appearance-advanced-body">
-                <div class="setting-group">
-                  <div class="setting-label" data-i18n="app.colors">Кольори тексту</div>
-                  <div class="color-pickers-row">
-                    <label class="color-chip">
-                      <input id="textColorInput" type="color" value="#f8fafc">
-                      <span data-i18n="app.colorVerse">Текст вірша</span>
-                    </label>
-                    <label class="color-chip">
-                      <input id="refColorInput" type="color" value="#93c5fd">
-                      <span data-i18n="app.colorRef">Посилання</span>
-                    </label>
+                    <div class="setting-group setting-group-wide">
+                      <div class="setting-label" data-i18n="app.colors">Кольори тексту</div>
+                      <div class="color-pickers-row">
+                        <label class="color-chip">
+                          <input id="textColorInput" type="color" value="#f8fafc">
+                          <span data-i18n="app.colorVerse">Текст вірша</span>
+                        </label>
+                        <label class="color-chip">
+                          <input id="refColorInput" type="color" value="#93c5fd">
+                          <span data-i18n="app.colorRef">Посилання</span>
+                        </label>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="subtab-pane-footer">
+                    <button class="btn btn-ghost btn-xs" data-reset-app-section="bg" type="button"><svg class="ui-svg" viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7.5A5 5 0 1 1 4.5 11.2"/><path d="M3 3.5v4h4"/></svg><span data-i18n="app.resetSection">Скинути розділ</span></button>
                   </div>
                 </div>
 
-                <div class="setting-group">
-                  <div class="setting-label">
-                    <span data-i18n="app.refScale">Масштаб посилання (місця):</span> <strong id="refScaleValueLabel">100%</strong>
+                <div class="subtab-pane" id="app-subtab-text">
+                  <div class="subtab-grid">
+                    <div class="setting-group">
+                      <div class="setting-label" data-i18n="app.font">Шрифт</div>
+                      <select id="fontFamilySelect" class="settings-select appearance-select" aria-label="Шрифт слайду" data-i18n-aria="app.font">
+                        <optgroup label="Без засічок" data-i18n-label="app.fontGroupSans">
+                          <option value="sans" selected data-i18n="app.fontSans">Segoe UI (Стандарт)</option>
+                          <option value="verdana" data-i18n="app.fontVerdana">Verdana (Широкий)</option>
+                          <option value="calibri" data-i18n="app.fontCalibri">Calibri (М’який)</option>
+                        </optgroup>
+                        <optgroup label="Із засічками" data-i18n-label="app.fontGroupSerif">
+                          <option value="serif" data-i18n="app.fontSerif">Georgia (Із засічками)</option>
+                        </optgroup>
+                      </select>
+                    </div>
+
+                    <div class="setting-group">
+                      <div class="setting-label">
+                        <span data-i18n="app.maxFontSize">Макс. розмір шрифту:</span> <strong id="maxFontSizeLabel">84 px</strong>
+                        <button class="slider-reset-btn is-default" data-reset-field="maxFontSize" type="button" title="Повернути за замовчуванням" aria-label="Повернути за замовчуванням" data-i18n-title="app.resetFieldTitle" data-i18n-aria="app.resetFieldTitle"><svg viewBox="0 0 16 16" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7.5A5 5 0 1 1 4.5 11.2"/><path d="M3 3.5v4h4"/></svg></button>
+                      </div>
+                      <input id="maxFontSizeSlider" type="range" min="44" max="120" step="2" value="84">
+                    </div>
+
+                    <div class="setting-group">
+                      <div class="setting-label" data-i18n="app.weight">Жирність тексту</div>
+                      <div class="segmented">
+                        <button class="seg-btn" data-weight="400" type="button" data-i18n="app.weight400">Звичайний</button>
+                        <button class="seg-btn active" data-weight="600" type="button" data-i18n="app.weight600">Напівжирний</button>
+                      </div>
+                    </div>
+
+                    <div class="setting-group">
+                      <div class="setting-label" data-i18n="app.align">Вирівнювання тексту</div>
+                      <div class="segmented">
+                        <button class="seg-btn seg-icon-btn" data-align="left" type="button" title="Ліворуч" aria-label="Ліворуч" data-i18n-title="app.alignLeft" data-i18n-aria="app.alignLeft">
+                          <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><line x1="2.5" y1="4" x2="13.5" y2="4"/><line x1="2.5" y1="8" x2="9.5" y2="8"/><line x1="2.5" y1="12" x2="11.5" y2="12"/></svg>
+                        </button>
+                        <button class="seg-btn seg-icon-btn active" data-align="center" type="button" title="По центру" aria-label="По центру" data-i18n-title="app.alignCenter" data-i18n-aria="app.alignCenter">
+                          <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><line x1="2.5" y1="4" x2="13.5" y2="4"/><line x1="4.5" y1="8" x2="11.5" y2="8"/><line x1="3.5" y1="12" x2="12.5" y2="12"/></svg>
+                        </button>
+                        <button class="seg-btn seg-icon-btn" data-align="right" type="button" title="Праворуч" aria-label="Праворуч" data-i18n-title="app.alignRight" data-i18n-aria="app.alignRight">
+                          <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><line x1="2.5" y1="4" x2="13.5" y2="4"/><line x1="6.5" y1="8" x2="13.5" y2="8"/><line x1="4.5" y1="12" x2="13.5" y2="12"/></svg>
+                        </button>
+                      </div>
+                    </div>
+
+                    <div class="setting-group">
+                      <div class="setting-label" data-i18n="app.lineHeight">Міжрядковий інтервал</div>
+                      <div class="segmented">
+                        <button class="seg-btn" data-lh="1.18" type="button" data-i18n="app.lhTight">Щільний</button>
+                        <button class="seg-btn active" data-lh="1.32" type="button" data-i18n="app.lhStandard">Стандарт</button>
+                        <button class="seg-btn" data-lh="1.5" type="button" data-i18n="app.lhSpacious">Просторий</button>
+                      </div>
+                    </div>
+
+                    <div class="setting-group">
+                      <div class="setting-label" data-i18n="app.padding">Відступи від країв</div>
+                      <div class="segmented">
+                        <button class="seg-btn" data-pad="4" type="button" data-i18n="app.padNarrow">Вузькі</button>
+                        <button class="seg-btn active" data-pad="7" type="button" data-i18n="app.padStandard">Стандарт</button>
+                      </div>
+                    </div>
                   </div>
-                  <input id="refScaleSlider" type="range" min="60" max="180" step="5" value="100">
-                </div>
-
-                <div class="setting-group">
-                  <div class="setting-label" data-i18n="app.lineHeight">Міжрядковий інтервал</div>
-                  <div class="segmented">
-                    <button class="seg-btn" data-lh="1.18" type="button" data-i18n="app.lhTight">Щільний</button>
-                    <button class="seg-btn active" data-lh="1.32" type="button" data-i18n="app.lhStandard">Стандарт</button>
-                    <button class="seg-btn" data-lh="1.5" type="button" data-i18n="app.lhSpacious">Просторий</button>
+                  <div class="subtab-pane-footer">
+                    <button class="btn btn-ghost btn-xs" data-reset-app-section="text" type="button"><svg class="ui-svg" viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7.5A5 5 0 1 1 4.5 11.2"/><path d="M3 3.5v4h4"/></svg><span data-i18n="app.resetSection">Скинути розділ</span></button>
                   </div>
                 </div>
 
-                <div class="setting-group">
-                  <div class="setting-label" data-i18n="app.padding">Відступи від країв</div>
-                  <div class="segmented">
-                    <button class="seg-btn" data-pad="4" type="button" data-i18n="app.padNarrow">Вузькі</button>
-                    <button class="seg-btn active" data-pad="7" type="button" data-i18n="app.padStandard">Стандарт</button>
-                    <button class="seg-btn" data-pad="11" type="button" data-i18n="app.padWide">Широкі</button>
+                <div class="subtab-pane" id="app-subtab-ref">
+                  <div class="subtab-grid">
+                    <div class="setting-group setting-group-wide">
+                      <div class="setting-label" data-i18n="app.refPos">Розташування посилання</div>
+                      <div class="align-icons-pair">
+                        <div class="segmented">
+                          <button class="seg-btn seg-icon-btn" data-ref-align="left" type="button" title="Ліворуч" aria-label="Ліворуч" data-i18n-title="app.refAlignLeft" data-i18n-aria="app.refAlignLeft">
+                            <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><line x1="2.5" y1="4" x2="13.5" y2="4"/><line x1="2.5" y1="8" x2="9.5" y2="8"/><line x1="2.5" y1="12" x2="11.5" y2="12"/></svg>
+                          </button>
+                          <button class="seg-btn seg-icon-btn" data-ref-align="center" type="button" title="По центру" aria-label="По центру" data-i18n-title="app.refAlignCenter" data-i18n-aria="app.refAlignCenter">
+                            <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><line x1="2.5" y1="4" x2="13.5" y2="4"/><line x1="4.5" y1="8" x2="11.5" y2="8"/><line x1="3.5" y1="12" x2="12.5" y2="12"/></svg>
+                          </button>
+                          <button class="seg-btn seg-icon-btn active" data-ref-align="right" type="button" title="Праворуч" aria-label="Праворуч" data-i18n-title="app.refAlignRight" data-i18n-aria="app.refAlignRight">
+                            <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><line x1="2.5" y1="4" x2="13.5" y2="4"/><line x1="6.5" y1="8" x2="13.5" y2="8"/><line x1="4.5" y1="12" x2="13.5" y2="12"/></svg>
+                          </button>
+                        </div>
+                        <div class="segmented">
+                          <button class="seg-btn seg-icon-btn" data-ref-vpos="top" type="button" title="Зверху" aria-label="Зверху" data-i18n-title="app.refVTop" data-i18n-aria="app.refVTop">
+                            <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="2.5" y1="3" x2="13.5" y2="3"/><line x1="8" y1="6" x2="8" y2="13"/><polyline points="5,9 8,6 11,9"/></svg>
+                          </button>
+                          <button class="seg-btn seg-icon-btn active" data-ref-vpos="bottom" type="button" title="Знизу" aria-label="Знизу" data-i18n-title="app.refVBottom" data-i18n-aria="app.refVBottom">
+                            <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="2.5" y1="13" x2="13.5" y2="13"/><line x1="8" y1="3" x2="8" y2="10"/><polyline points="5,7 8,10 11,7"/></svg>
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div class="setting-group setting-group-wide">
+                      <div class="setting-label">
+                        <span data-i18n="app.refSize">Розмір шрифту підпису:</span> <strong id="refSizeLabel">50 px</strong>
+                        <button class="slider-reset-btn is-default" data-reset-field="refSize" type="button" title="Повернути за замовчуванням" aria-label="Повернути за замовчуванням" data-i18n-title="app.resetFieldTitle" data-i18n-aria="app.resetFieldTitle"><svg viewBox="0 0 16 16" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7.5A5 5 0 1 1 4.5 11.2"/><path d="M3 3.5v4h4"/></svg></button>
+                      </div>
+                      <input id="refSizeSlider" class="compact-slider" type="range" min="24" max="72" step="2" value="50">
+                    </div>
+
+                    <div class="setting-group setting-group-wide">
+                      <div class="setting-label" data-i18n="app.translationLabel">Підпис перекладу</div>
+                      <label class="toggle-chip">
+                        <input id="showTranslationToggle" type="checkbox" checked>
+                        <span data-i18n="app.showTranslation">Показувати переклад у дужках</span>
+                      </label>
+                    </div>
+                  </div>
+                  <div class="subtab-pane-footer">
+                    <button class="btn btn-ghost btn-xs" data-reset-app-section="ref" type="button"><svg class="ui-svg" viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7.5A5 5 0 1 1 4.5 11.2"/><path d="M3 3.5v4h4"/></svg><span data-i18n="app.resetSection">Скинути розділ</span></button>
                   </div>
                 </div>
 
-                <div class="setting-group">
-                  <div class="setting-label" data-i18n="app.refPos">Розташування посилання</div>
-                  <div class="segmented">
-                    <button class="seg-btn active" data-refpos="bottom-right" type="button" data-i18n="app.refBottomRight">Знизу справа</button>
-                    <button class="seg-btn" data-refpos="bottom-center" type="button" data-i18n="app.refBottomCenter">Знизу по центру</button>
-                    <button class="seg-btn" data-refpos="top" type="button" data-i18n="app.refTop">Зверху</button>
+                <div class="subtab-pane" id="app-subtab-dual">
+                  <div class="subtab-grid">
+                    <div class="setting-group setting-group-wide">
+                      <div class="setting-label" data-i18n="app.dualLayout">Розташування</div>
+                      <div class="segmented">
+                        <button class="seg-btn active" data-dual-layout="stack" type="button" data-i18n="app.dualLayoutStack">Зверху / Знизу</button>
+                        <button class="seg-btn" data-dual-layout="columns" type="button" data-i18n="app.dualLayoutColumns">У дві колонки</button>
+                      </div>
+                    </div>
+
+                    <div class="setting-group setting-group-wide">
+                      <div class="setting-label" data-i18n="app.secondaryStyle">Стиль 2-го тексту</div>
+                      <div class="segmented">
+                        <button class="seg-btn" data-sec-style="dim" type="button" data-i18n="app.secStyleDim">Приглушений</button>
+                        <button class="seg-btn active" data-sec-style="warm" type="button" data-i18n="app.secStyleWarm">Теплий</button>
+                        <button class="seg-btn" data-sec-style="italic" type="button" data-i18n="app.secStyleItalic">Курсив</button>
+                        <button class="seg-btn" data-sec-style="same" type="button" data-i18n="app.secStyleSame">Однаковий</button>
+                      </div>
+                    </div>
+
+                    <div class="setting-group setting-group-wide">
+                      <div class="setting-label" data-i18n="app.dualRefMode">Місце Писання (2 переклади)</div>
+                      <div class="segmented">
+                        <button class="seg-btn active" data-dual-ref-mode="bottom-combined" type="button" data-i18n="app.dualRefBottom">Внизу разом</button>
+                        <button class="seg-btn" data-dual-ref-mode="inline-end" type="button" data-i18n="app.dualRefInlineEnd">В кінці вірша</button>
+                      </div>
+                    </div>
+
+                    <div class="setting-group setting-group-wide" id="dualTrScaleGroup">
+                      <div class="setting-label">
+                        <span data-i18n="app.dualTrScale">Розмір підпису в дужках:</span> <strong id="dualTrScaleLabel">70%</strong>
+                        <button class="slider-reset-btn is-default" data-reset-field="dualTrScale" type="button" title="Повернути за замовчуванням" aria-label="Повернути за замовчуванням" data-i18n-title="app.resetFieldTitle" data-i18n-aria="app.resetFieldTitle"><svg viewBox="0 0 16 16" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7.5A5 5 0 1 1 4.5 11.2"/><path d="M3 3.5v4h4"/></svg></button>
+                      </div>
+                      <input id="dualTrScaleSlider" class="compact-slider" type="range" min="50" max="100" step="5" value="70">
+                    </div>
+
+                    <div class="setting-group setting-group-wide">
+                      <div class="dual-toggles-row">
+                        <label class="toggle-chip">
+                          <input id="showDualTranslationToggle" type="checkbox" checked>
+                          <span data-i18n="app.showTranslation">Показувати переклад у дужках</span>
+                        </label>
+                        <label class="toggle-chip">
+                          <input id="showDualDividerToggle" type="checkbox" checked>
+                          <span data-i18n="app.showDualDivider">Показувати розділювач</span>
+                        </label>
+                      </div>
+                    </div>
                   </div>
-                </div>
-
-                <div class="setting-group">
-                  <div class="setting-label" data-i18n="app.translationLabel">Підпис перекладу</div>
-                  <label class="toggle-chip">
-                    <input id="showTranslationToggle" type="checkbox" checked>
-                    <span data-i18n="app.showTranslation">Показувати переклад у дужках</span>
-                  </label>
-                </div>
-
-                <div class="setting-group">
-                  <div class="setting-label" data-i18n="app.secondaryScale">Масштаб 2-го тексту</div>
-                  <div class="segmented">
-                    <button class="seg-btn" data-sec-scale="0.75" type="button">75%</button>
-                    <button class="seg-btn" data-sec-scale="0.85" type="button">85%</button>
-                    <button class="seg-btn" data-sec-scale="0.95" type="button">95%</button>
-                    <button class="seg-btn active" data-sec-scale="1" type="button">100%</button>
-                  </div>
-                </div>
-
-                <div class="setting-group">
-                  <div class="setting-label" data-i18n="app.secondaryStyle">Стиль 2-го тексту</div>
-                  <div class="segmented">
-                    <button class="seg-btn active" data-sec-style="dim" type="button" data-i18n="app.secStyleDim">Приглушений</button>
-                    <button class="seg-btn" data-sec-style="warm" type="button" data-i18n="app.secStyleWarm">Теплий</button>
-                    <button class="seg-btn" data-sec-style="italic" type="button" data-i18n="app.secStyleItalic">Курсив</button>
-                    <button class="seg-btn" data-sec-style="same" type="button" data-i18n="app.secStyleSame">Однаковий</button>
-                  </div>
-                </div>
-
-                <div class="setting-group setting-group-wide">
-                  <div class="setting-label" data-i18n="app.dualRefMode">Місце Писання (2 переклади)</div>
-                  <div class="segmented">
-                    <button class="seg-btn" data-dual-ref-mode="under-each" type="button" data-i18n="app.dualRefUnderEach">Під кожним</button>
-                    <button class="seg-btn" data-dual-ref-mode="bottom-combined" type="button" data-i18n="app.dualRefBottom">Внизу разом</button>
-                    <button class="seg-btn active" data-dual-ref-mode="smart" type="button" data-i18n="app.dualRefSmart">Одне + (переклад)</button>
+                  <div class="subtab-pane-footer">
+                    <button class="btn btn-ghost btn-xs" data-reset-app-section="dual" type="button"><svg class="ui-svg" viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7.5A5 5 0 1 1 4.5 11.2"/><path d="M3 3.5v4h4"/></svg><span data-i18n="app.resetSection">Скинути розділ</span></button>
                   </div>
                 </div>
               </div>
-            </details>
-
-            <div class="appearance-footer">
-              <button id="resetAppearanceBtn" class="btn btn-ghost btn-xs" type="button"><svg class="ui-svg" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7.5A5 5 0 1 1 4.5 11.2"/><path d="M3 3.5v4h4"/></svg><span data-i18n="app.resetAppearance">Скинути оформлення</span></button>
             </div>
           </div>
 
-          <!-- SCREEN TAB -->
+          <!-- SCREENS TAB -->
           <div class="tab-content" id="tab-projector">
-            <div class="screen-section-heading" data-i18n="screen.mainHeading">Основний екран</div>
-            <div class="settings-card">
-              <div class="settings-card-row">
-                <div class="settings-row-info">
-                  <div class="settings-row-label" data-i18n="proj.windowLabel">Вікно проєктора</div>
-                  <div id="projectorTabStatus" class="settings-row-desc">Не відкрито</div>
-                </div>
-                <div class="settings-actions-row">
-                  <button id="tabOpenProjectorBtn" class="btn btn-primary btn-xs" type="button"><span data-i18n="proj.openBtn">Відкрити</span><svg class="ui-svg" viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 3.5h6v6M12.5 3.5L5 11"/></svg></button>
-                  <button id="closeProjectorBtn" class="btn btn-secondary btn-xs hidden" type="button" data-i18n="proj.closeBtn">Закрити</button>
-                </div>
-              </div>
-
-              <div id="projectorScreenRow" class="settings-card-row hidden">
-                <div class="settings-row-info">
-                  <div class="settings-row-label" data-i18n="proj.screenLabel">Монітор для проєктора</div>
-                  <div class="settings-row-desc" data-i18n="proj.screenDesc">Оберіть дисплей для автоматичного повноекранного виводу.</div>
-                </div>
-                <div class="desktop-screen-controls">
-                  <select id="projectorScreenSelect" class="settings-select"></select>
-                  <button id="refreshScreensBtn" class="btn btn-secondary btn-xs" type="button" title="Оновити список екранів" data-i18n-title="proj.refreshScreens"><svg class="ui-svg refresh-svg" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.4-3.5L13 6"/><path d="M13 2.5V6H9.5"/></svg></button>
-                </div>
-              </div>
-
-              <div id="projectorAutoOpenRow" class="settings-card-row hidden">
-                <div class="settings-row-info">
-                  <div class="settings-row-label" data-i18n="screen.autoOpenLabel">Автозапуск</div>
-                  <div class="settings-row-desc" data-i18n="screen.autoOpenDesc">Відкривати при старті, якщо є 2+ монітори.</div>
-                </div>
-                <label class="toggle-chip">
-                  <input id="projectorAutoOpenToggle" type="checkbox">
-                </label>
-              </div>
-
-              <div class="settings-card-row">
-                <div class="settings-row-info">
-                  <div class="settings-row-label" data-i18n="proj.transition">Анімація переходу</div>
-                  <div class="settings-row-desc" data-i18n="proj.transitionDesc">Плавність зміни тексту на екрані.</div>
-                </div>
-                <div class="segmented">
-                  <button class="seg-btn" data-transition="0" type="button" data-i18n="proj.trans0">Миттєво</button>
-                  <button class="seg-btn" data-transition="150" type="button" data-i18n="proj.trans150">Швидко</button>
-                  <button class="seg-btn active" data-transition="240" type="button" data-i18n="proj.trans240">Плавно</button>
-                </div>
-              </div>
-            </div>
-
-            <div class="screen-section-heading" data-i18n="screen.streamHeading">Трансляція (OBS)</div>
-            <div class="settings-card">
-              <div class="settings-card-row settings-card-row-stack">
-                <div class="settings-row-info">
-                  <div class="settings-row-label" data-i18n="screen.overlayUrlLabel">Посилання для OBS (Browser Source)</div>
-                  <div class="settings-row-desc" data-i18n="screen.overlayUrlDesc">Прозорий шар із віршами поверх відео з камери.</div>
-                </div>
-                <div class="overlay-url-row">
-                  <input id="overlayUrlInput" class="overlay-url-input" type="text" readonly value="">
-                  <button id="copyOverlayUrlBtn" class="btn btn-secondary btn-xs" type="button" data-i18n="screen.copyUrl">Копіювати</button>
-                  <button id="testOverlayBtn" class="btn btn-ghost btn-xs" type="button" data-i18n="screen.testOverlay">Тест</button>
-                </div>
-              </div>
-
-              <div class="settings-card-row">
-                <div class="settings-row-info">
-                  <div class="settings-row-label" data-i18n="screen.layoutLabel">Формат титрів</div>
-                </div>
-                <div class="segmented">
-                  <button class="seg-btn active" data-overlay-layout="lower-third" type="button" data-i18n="screen.layoutLowerThird">Нижня третина</button>
-                  <button class="seg-btn" data-overlay-layout="fullscreen" type="button" data-i18n="screen.layoutFullscreen">Повний екран</button>
-                </div>
-              </div>
-
-              <div class="settings-card-row">
-                <div class="settings-row-info">
-                  <div class="settings-row-label" data-i18n="screen.lanLabel">Доступ по мережі (LAN)</div>
-                  <div id="overlayLanDesc" class="settings-row-desc" data-i18n="screen.lanDesc">Для OBS на іншому ПК у локальній мережі.</div>
-                </div>
-                <label class="toggle-chip">
-                  <input id="overlayLanToggle" type="checkbox">
-                </label>
-              </div>
-            </div>
-
-            <div class="screen-section-heading" data-i18n="screen.stageHeading">Стейдж-екран (Сцена)</div>
-            <div class="settings-card">
-              <div class="settings-card-row">
-                <div class="settings-row-info">
-                  <div class="settings-row-label" data-i18n="screen.stageWindowLabel">Вікно сцени</div>
-                  <div id="stageTabStatus" class="settings-row-desc">Не відкрито</div>
-                </div>
-                <div class="settings-actions-row">
-                  <button id="openStageBtn" class="btn btn-primary btn-xs" type="button"><span data-i18n="proj.openBtn">Відкрити</span><svg class="ui-svg" viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 3.5h6v6M12.5 3.5L5 11"/></svg></button>
-                  <button id="closeStageBtn" class="btn btn-secondary btn-xs hidden" type="button" data-i18n="proj.closeBtn">Закрити</button>
-                </div>
-              </div>
-
-              <div id="stageScreenRow" class="settings-card-row hidden">
-                <div class="settings-row-info">
-                  <div class="settings-row-label" data-i18n="screen.stageScreenLabel">Монітор сцени</div>
-                  <div class="settings-row-desc" data-i18n="screen.stageScreenDesc">Екран для проповідника (білий текст на чорному).</div>
-                </div>
-                <div class="desktop-screen-controls">
-                  <select id="stageScreenSelect" class="settings-select"></select>
-                </div>
-              </div>
-
-              <div class="settings-card-row settings-card-row-stack">
-                <div class="settings-row-info">
-                  <div class="settings-row-label" data-i18n="screen.stageUrlLabel">Посилання для сцени (планшет / ПК)</div>
-                  <div class="settings-row-desc" data-i18n="screen.stageUrlDesc">Відкрийте у браузері на сцені (з увімкненим LAN вище).</div>
-                </div>
-                <div class="overlay-url-row">
-                  <input id="stageUrlInput" class="overlay-url-input" type="text" readonly value="">
-                  <button id="copyStageUrlBtn" class="btn btn-secondary btn-xs" type="button" data-i18n="screen.copyUrl">Копіювати</button>
-                </div>
-              </div>
-
-              <div class="settings-card-row">
-                <div class="settings-row-info">
-                  <div class="settings-row-label" data-i18n="screen.stageDisplayLabel">Відображення</div>
-                </div>
-                <div class="stage-options-row">
-                  <label class="toggle-chip">
-                    <input id="stageShowNextToggle" type="checkbox" checked>
-                    <span data-i18n="screen.stageShowNext">Наступний вірш</span>
+            <div class="subtabs-layout">
+              <nav class="subtabs-nav" aria-label="Screen sections">
+                <button class="subtab-btn active" data-screen-subtab="hall" type="button" data-i18n="screen.subHall">Зал</button>
+                <button class="subtab-btn" data-screen-subtab="stream" type="button" data-i18n="screen.subStream">Трансляція</button>
+                <button class="subtab-btn" data-screen-subtab="prompter" type="button" data-i18n="screen.subPrompter">Суфлер</button>
+                <div class="subtabs-nav-footer">
+                  <label class="toggle-chip subtab-lan-toggle" title="Доступ по мережі (LAN)" data-i18n-title="screen.lanDesc">
+                    <input id="overlayLanToggle" type="checkbox">
+                    <span data-i18n="screen.lanShort">Мережа (LAN)</span>
                   </label>
-                  <label class="toggle-chip">
-                    <input id="stageShowClockToggle" type="checkbox" checked>
-                    <span data-i18n="screen.stageShowClock">Годинник</span>
-                  </label>
+                </div>
+              </nav>
+
+              <div class="subtabs-content">
+                <div class="subtab-pane active" id="screen-subtab-hall">
+                  <div class="settings-card">
+                    <div class="settings-card-row">
+                      <div class="settings-row-info">
+                        <div class="settings-row-label" data-i18n="proj.windowLabel">Вікно проєктора</div>
+                        <div id="projectorTabStatus" class="settings-row-desc">Не відкрито</div>
+                      </div>
+                      <div class="settings-actions-row">
+                        <button id="tabOpenProjectorBtn" class="btn btn-primary btn-xs" type="button"><span data-i18n="proj.openBtn">Відкрити</span><svg class="ui-svg" viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 3.5h6v6M12.5 3.5L5 11"/></svg></button>
+                        <button id="closeProjectorBtn" class="btn btn-secondary btn-xs hidden" type="button" data-i18n="proj.closeBtn">Закрити</button>
+                      </div>
+                    </div>
+
+                    <div id="projectorScreenRow" class="settings-card-row hidden">
+                      <div class="settings-row-info">
+                        <div class="settings-row-label" data-i18n="proj.screenLabel">Монітор для проєктора</div>
+                        <div class="settings-row-desc" data-i18n="proj.screenDesc">Оберіть дисплей для автоматичного повноекранного виводу.</div>
+                      </div>
+                      <div class="desktop-screen-controls">
+                        <select id="projectorScreenSelect" class="settings-select"></select>
+                        <button id="refreshScreensBtn" class="btn btn-secondary btn-xs" type="button" title="Оновити список екранів" data-i18n-title="proj.refreshScreens"><svg class="ui-svg refresh-svg" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.4-3.5L13 6"/><path d="M13 2.5V6H9.5"/></svg></button>
+                      </div>
+                    </div>
+
+                    <div id="projectorAutoOpenRow" class="settings-card-row hidden">
+                      <div class="settings-row-info">
+                        <div class="settings-row-label" data-i18n="screen.autoOpenLabel">Автозапуск</div>
+                        <div class="settings-row-desc" data-i18n="screen.autoOpenDesc">Відкривати при старті, якщо є 2+ монітори.</div>
+                      </div>
+                      <label class="toggle-chip">
+                        <input id="projectorAutoOpenToggle" type="checkbox">
+                      </label>
+                    </div>
+
+                    <div class="settings-card-row">
+                      <div class="settings-row-info">
+                        <div class="settings-row-label" data-i18n="proj.transition">Анімація переходу</div>
+                        <div class="settings-row-desc" data-i18n="proj.transitionDesc">Плавність зміни тексту на екрані.</div>
+                      </div>
+                      <div class="segmented">
+                        <button class="seg-btn" data-transition="0" type="button" data-i18n="proj.trans0">Миттєво</button>
+                        <button class="seg-btn" data-transition="150" type="button" data-i18n="proj.trans150">Швидко</button>
+                        <button class="seg-btn active" data-transition="420" type="button" data-i18n="proj.trans240">Плавно</button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="subtab-pane" id="screen-subtab-stream">
+                  <div class="settings-card">
+                    <div class="settings-card-row settings-card-row-stack">
+                      <div class="settings-row-info">
+                        <div class="settings-row-label" data-i18n="screen.overlayUrlLabel">Посилання для OBS (Browser Source)</div>
+                        <div class="settings-row-desc" data-i18n="screen.overlayUrlDesc">Прозорий шар із віршами поверх відео з камери.</div>
+                      </div>
+                      <div class="overlay-url-row">
+                        <input id="overlayUrlInput" class="overlay-url-input" type="text" readonly value="">
+                        <button id="copyOverlayUrlBtn" class="btn btn-secondary btn-xs" type="button" data-i18n="screen.copyUrl">Копіювати</button>
+                        <button id="testOverlayBtn" class="btn btn-ghost btn-xs" type="button" data-i18n="screen.testOverlay">Тест</button>
+                      </div>
+                    </div>
+
+                    <div class="settings-card-row">
+                      <div class="settings-row-info">
+                        <div class="settings-row-label" data-i18n="screen.layoutLabel">Формат титрів</div>
+                      </div>
+                      <div class="segmented">
+                        <button class="seg-btn active" data-overlay-layout="lower-third" type="button" data-i18n="screen.layoutLowerThird">Нижня третина</button>
+                        <button class="seg-btn" data-overlay-layout="fullscreen" type="button" data-i18n="screen.layoutFullscreen">Повний екран</button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="subtab-pane" id="screen-subtab-prompter">
+                  <div class="settings-card">
+                    <div class="settings-card-row">
+                      <div class="settings-row-info">
+                        <div class="settings-row-label" data-i18n="screen.stageWindowLabel">Вікно суфлера</div>
+                        <div id="stageTabStatus" class="settings-row-desc">Не відкрито</div>
+                      </div>
+                      <div class="settings-actions-row">
+                        <button id="openStageBtn" class="btn btn-primary btn-xs" type="button"><span data-i18n="proj.openBtn">Відкрити</span><svg class="ui-svg" viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 3.5h6v6M12.5 3.5L5 11"/></svg></button>
+                        <button id="closeStageBtn" class="btn btn-secondary btn-xs hidden" type="button" data-i18n="proj.closeBtn">Закрити</button>
+                      </div>
+                    </div>
+
+                    <div id="stageScreenRow" class="settings-card-row hidden">
+                      <div class="settings-row-info">
+                        <div class="settings-row-label" data-i18n="screen.stageScreenLabel">Монітор суфлера</div>
+                        <div class="settings-row-desc" data-i18n="screen.stageScreenDesc">Екран для проповідника (білий текст на чорному).</div>
+                      </div>
+                      <div class="desktop-screen-controls">
+                        <select id="stageScreenSelect" class="settings-select"></select>
+                      </div>
+                    </div>
+
+                    <div class="settings-card-row settings-card-row-stack">
+                      <div class="settings-row-info">
+                        <div class="settings-row-label" data-i18n="screen.stageUrlLabel">Посилання (планшет / ПК)</div>
+                        <div class="settings-row-desc" data-i18n="screen.stageUrlDesc">Відкрийте у браузері на кафедрі (увімкніть LAN зліва).</div>
+                      </div>
+                      <div class="overlay-url-row">
+                        <input id="stageUrlInput" class="overlay-url-input" type="text" readonly value="">
+                        <button id="copyStageUrlBtn" class="btn btn-secondary btn-xs" type="button" data-i18n="screen.copyUrl">Копіювати</button>
+                      </div>
+                    </div>
+
+                    <div class="settings-card-row">
+                      <div class="settings-row-info">
+                        <div class="settings-row-label" data-i18n="screen.stageDisplayLabel">Відображення</div>
+                      </div>
+                      <div class="stage-options-row">
+                        <label class="toggle-chip">
+                          <input id="stageShowNextToggle" type="checkbox" checked>
+                          <span data-i18n="screen.stageShowNext">Наступний вірш</span>
+                        </label>
+                        <label class="toggle-chip">
+                          <input id="stageShowClockToggle" type="checkbox" checked>
+                          <span data-i18n="screen.stageShowClock">Годинник</span>
+                        </label>
+                      </div>
+                    </div>
+                  </div>
                 </div>
               </div>
             </div>
@@ -1134,6 +1205,25 @@
         <div class="tour-nav-btns">
           <button id="tourPrevBtn" class="btn btn-secondary btn-xs" type="button" data-i18n="tour.prev">← Назад</button>
           <button id="tourNextBtn" class="btn btn-primary btn-xs" type="button">Далі →</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="previewLightbox" class="preview-lightbox hidden" role="dialog" aria-modal="true" aria-label="Збільшений перегляд">
+    <button id="previewLightboxClose" class="preview-lightbox-close" type="button" title="Закрити (Esc)" aria-label="Закрити">&times;</button>
+    <div class="preview-lightbox-frame">
+      <div class="slide-stage" id="lightboxStage">
+        <div class="slide-bg-image" id="lightboxBgImage"></div>
+        <div class="slide-dim-layer" id="lightboxDimLayer"></div>
+        <div class="slide-content align-center ref-v-bottom ref-h-right" id="lightboxContent">
+          <div class="slide-verse-wrap" id="lightboxVerseWrap">
+            <div class="slide-verse-text" id="lightboxVerseText"></div>
+          </div>
+          <div class="slide-reference-bar" id="lightboxRefBar">
+            <span class="slide-reference" id="lightboxReference"></span>
+            <span class="slide-translation" id="lightboxTranslation"></span>
+          </div>
         </div>
       </div>
     </div>

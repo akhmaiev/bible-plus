@@ -30,19 +30,88 @@
     bgImageDataUrl: null,
     dimOpacity: 0.55,
     fontFamily: 'sans',
-    fontScale: 1.0,
-    refScale: 1.0,
+    maxFontSize: 84,
+    refSize: 50,
     fontWeight: '600',
     lineHeight: 1.32,
     paddingPct: 7,
-    transitionMs: 240,
+    transitionMs: 420,
     textAlign: 'center',
-    refPosition: 'bottom-right',
+    refAlign: 'right',
+    refVPos: 'bottom',
     showTranslation: true,
+    showDualTranslation: true,
+    dualTrScale: 0.7,
+    showDualDivider: true,
     secondaryScale: 1,
-    secondaryStyle: 'dim',
-    dualRefMode: 'smart'
+    secondaryStyle: 'warm',
+    dualRefMode: 'bottom-combined',
+    dualLayout: 'stack'
   };
+
+  function clampNum(val, min, max, fallback) {
+    var n = Number(val);
+    if (!isFinite(n)) return fallback;
+    return Math.max(min, Math.min(max, n));
+  }
+
+  function normalizeTheme(raw) {
+    var src = (raw && typeof raw === 'object') ? raw : {};
+    var out = Object.assign({}, DEFAULT_THEME, src);
+
+    if (src.maxFontSize != null) {
+      out.maxFontSize = Math.round(clampNum(src.maxFontSize, 44, 120, 84));
+    } else if (src.fontScale != null) {
+      out.maxFontSize = Math.round(clampNum(84 * Number(src.fontScale), 44, 120, 84));
+    } else {
+      out.maxFontSize = 84;
+    }
+
+    if (src.refSize != null) {
+      out.refSize = Math.round(clampNum(src.refSize, 24, 72, 50));
+    } else if (src.refScale != null) {
+      out.refSize = Math.round(clampNum(50 * Number(src.refScale), 24, 72, 50));
+    } else {
+      out.refSize = 50;
+    }
+
+    if (src.refAlign === 'left' || src.refAlign === 'center' || src.refAlign === 'right') {
+      out.refAlign = src.refAlign;
+    } else if (src.refPosition === 'top' || src.refPosition === 'bottom-center') {
+      out.refAlign = 'center';
+    } else {
+      out.refAlign = 'right';
+    }
+
+    if (src.refVPos === 'top' || src.refVPos === 'bottom') {
+      out.refVPos = src.refVPos;
+    } else if (src.refPosition === 'top') {
+      out.refVPos = 'top';
+    } else {
+      out.refVPos = 'bottom';
+    }
+
+    out.fontWeight = (String(src.fontWeight || '600') === '400') ? '400' : '600';
+    out.textAlign = (src.textAlign === 'left' || src.textAlign === 'right') ? src.textAlign : 'center';
+    out.paddingPct = (Number(src.paddingPct) === 4) ? 4 : 7;
+    var tMs = Number(src.transitionMs);
+    if (!isFinite(tMs) || src.transitionMs == null || tMs === 240) out.transitionMs = 420;
+    else if (tMs <= 0) out.transitionMs = 0;
+    else if (tMs <= 200) out.transitionMs = 150;
+    else out.transitionMs = 420;
+
+    if (src.dualRefMode === 'inline-end' || src.dualRefMode === 'smart') {
+      out.dualRefMode = 'inline-end';
+    } else {
+      out.dualRefMode = 'bottom-combined';
+    }
+    out.dualLayout = (src.dualLayout === 'columns') ? 'columns' : 'stack';
+    out.showDualTranslation = src.showDualTranslation !== false;
+    out.dualTrScale = Math.round(clampNum(src.dualTrScale, 0.5, 1.0, 0.7) * 100) / 100;
+    out.showDualDivider = src.showDualDivider !== false;
+    out.secondaryScale = 1;
+    return out;
+  }
 
   var THEME_PRESETS = [
     {
@@ -486,6 +555,7 @@
 
   var api = {
     DEFAULT_THEME: DEFAULT_THEME,
+    normalizeTheme: normalizeTheme,
     DEFAULT_HOTKEYS: DEFAULT_HOTKEYS,
     THEME_PRESETS: THEME_PRESETS,
     fetchCatalogMeta: fetchCatalogMeta,

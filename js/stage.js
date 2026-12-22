@@ -26,8 +26,10 @@
     showNext: true,
     showClock: true
   };
+  var currentDualLayout = 'stack';
 
   var cursorTimer = null;
+  var fsHintTimer = null;
   var reconnectTimer = null;
   var es = null;
 
@@ -73,9 +75,11 @@
     }
 
     if (slide && slide.secondary && slide.secondary.text) {
-      return '<div class="dual-primary-text">' + primaryHtml + '</div>' +
+      return '<div class="dual-layout">' +
+        '<div class="dual-col dual-col-primary"><div class="dual-primary-text">' + primaryHtml + '</div></div>' +
         '<div class="dual-divider" aria-hidden="true"></div>' +
-        '<div class="dual-secondary-text">' + escapeHtml(slide.secondary.text) + '</div>';
+        '<div class="dual-col dual-col-secondary"><div class="dual-secondary-text">' + escapeHtml(slide.secondary.text) + '</div></div>' +
+        '</div>';
     }
     return primaryHtml;
   }
@@ -88,8 +92,14 @@
     var maxW = stageVerseWrap.clientWidth + 1;
     if (maxH <= 0 || maxW <= 0) return;
 
+    var isDual = !!stageVerseText.querySelector('.dual-secondary-text');
+    var isDualCols = isDual && stageVerseWrap.classList.contains('dual-layout-columns');
     var minFont = 16;
-    var hardCap = Math.max(minFont, Math.round(Math.min(maxH * 0.34, maxW * 0.11)));
+    var hardCap = isDualCols
+      ? Math.max(minFont, Math.round(Math.min(maxH * 0.13, maxW * 0.042)))
+      : (isDual
+        ? Math.max(minFont, Math.round(Math.min(maxH * 0.115, maxW * 0.048)))
+        : Math.max(minFont, Math.round(Math.min(maxH * 0.24, maxW * 0.085))));
     var low = minFont;
     var high = hardCap;
     var best = minFont;
@@ -157,6 +167,11 @@
       if ('showNext' in snap.stage) currentStageCfg.showNext = !!snap.stage.showNext;
       if ('showClock' in snap.stage) currentStageCfg.showClock = !!snap.stage.showClock;
     }
+    if (snap.theme && typeof snap.theme === 'object') {
+      currentDualLayout = snap.theme.dualLayout === 'columns' ? 'columns' : 'stack';
+      stageVerseWrap.classList.toggle('dual-layout-columns', currentDualLayout === 'columns');
+      stageVerseWrap.classList.toggle('hide-dual-divider', snap.theme.showDualDivider === false);
+    }
     if (snap.live && typeof snap.live === 'object') {
       currentLive = Object.assign({}, currentLive, snap.live);
     }
@@ -207,10 +222,25 @@
     }
   }
 
-  function updateFullscreenHint() {
-    var isFs = !!(document.fullscreenElement || document.webkitFullscreenElement ||
+  function isWindowFullscreen() {
+    return !!(document.fullscreenElement || document.webkitFullscreenElement ||
       (window.innerHeight >= screen.height - 2 && window.innerWidth >= screen.width - 2));
-    if (stageFsHint) stageFsHint.classList.toggle('hidden', isFs);
+  }
+
+  function updateFullscreenHint() {
+    if (fsHintTimer) {
+      window.clearTimeout(fsHintTimer);
+      fsHintTimer = null;
+    }
+    var isFs = isWindowFullscreen();
+    if (stageFsHint) {
+      stageFsHint.classList.toggle('hidden', isFs);
+      if (!isFs) {
+        fsHintTimer = window.setTimeout(function () {
+          stageFsHint.classList.add('hidden');
+        }, 4000);
+      }
+    }
   }
 
   function toggleFullscreen() {
@@ -244,6 +274,17 @@
     window.setTimeout(fitStageText, 120);
   });
   document.addEventListener('keydown', function (evt) {
+    if (evt.key === 'Escape') {
+      if (isWindowFullscreen()) {
+        evt.preventDefault();
+        if (document.fullscreenElement && document.exitFullscreen) {
+          document.exitFullscreen().catch(function () {});
+        } else if (window.pywebview && window.pywebview.api && typeof window.pywebview.api.toggle_stage_fullscreen === 'function') {
+          window.pywebview.api.toggle_stage_fullscreen();
+        }
+      }
+      return;
+    }
     if (evt.key === 'F11') {
       evt.preventDefault();
       toggleFullscreen();
