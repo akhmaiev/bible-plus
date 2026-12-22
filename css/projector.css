@@ -229,7 +229,8 @@ html, body {
 }
 
 .hide-dual-divider .dual-divider {
-  display: none;
+  visibility: hidden;
+  opacity: 0;
 }
 
 .dual-end-tr {

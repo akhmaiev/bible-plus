@@ -100,6 +100,14 @@
       </div>
 
       <div class="topbar-actions">
+      <button id="openHelpBtn" class="btn btn-ghost btn-icon-sq" type="button" title="Довідка та навчання" aria-label="Довідка" data-i18n-title="topbar.helpTitle" data-i18n-aria="topbar.helpAria">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="9"/>
+          <path d="M9.6 9.4a2.4 2.4 0 0 1 4.65.8c0 1.6-2.25 2.15-2.25 3.6"/>
+          <circle cx="12" cy="17.1" r="0.65" fill="currentColor" stroke="none"/>
+        </svg>
+      </button>
+
       <button id="openSettingsBtn" class="btn btn-ghost btn-icon-sq" type="button" title="Налаштування (інтерфейс, переклади, клавіші)" aria-label="Налаштування" data-i18n-title="topbar.settingsTitle" data-i18n-aria="topbar.settingsAria">
         <svg class="settings-gear-svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <circle cx="12" cy="12" r="3"/>
@@ -261,7 +269,7 @@
               <nav class="subtabs-nav" aria-label="Appearance sections">
                 <button class="subtab-btn active" data-app-subtab="bg" type="button" data-i18n="app.subBg">Фон</button>
                 <button class="subtab-btn" data-app-subtab="text" type="button" data-i18n="app.subText">Текст</button>
-                <button class="subtab-btn" data-app-subtab="ref" type="button" data-i18n="app.subRef">Підпис</button>
+                <button class="subtab-btn" data-app-subtab="ref" type="button" data-i18n="app.subRef">Посилання</button>
                 <button class="subtab-btn" data-app-subtab="dual" type="button" data-i18n="app.subDual">2 переклади</button>
               </nav>
 
@@ -408,14 +416,14 @@
 
                     <div class="setting-group setting-group-wide">
                       <div class="setting-label">
-                        <span data-i18n="app.refSize">Розмір шрифту підпису:</span> <strong id="refSizeLabel">50 px</strong>
+                        <span data-i18n="app.refSize">Розмір шрифту посилання:</span> <strong id="refSizeLabel">50 px</strong>
                         <button class="slider-reset-btn is-default" data-reset-field="refSize" type="button" title="Повернути за замовчуванням" aria-label="Повернути за замовчуванням" data-i18n-title="app.resetFieldTitle" data-i18n-aria="app.resetFieldTitle"><svg viewBox="0 0 16 16" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7.5A5 5 0 1 1 4.5 11.2"/><path d="M3 3.5v4h4"/></svg></button>
                       </div>
                       <input id="refSizeSlider" class="compact-slider" type="range" min="24" max="72" step="2" value="50">
                     </div>
 
                     <div class="setting-group setting-group-wide">
-                      <div class="setting-label" data-i18n="app.translationLabel">Підпис перекладу</div>
+                      <div class="setting-label" data-i18n="app.translationLabel">Переклад у посиланні</div>
                       <label class="toggle-chip">
                         <input id="showTranslationToggle" type="checkbox" checked>
                         <span data-i18n="app.showTranslation">Показувати переклад у дужках</span>
@@ -457,7 +465,7 @@
 
                     <div class="setting-group setting-group-wide" id="dualTrScaleGroup">
                       <div class="setting-label">
-                        <span data-i18n="app.dualTrScale">Розмір підпису в дужках:</span> <strong id="dualTrScaleLabel">70%</strong>
+                        <span data-i18n="app.dualTrScale">Розмір посилання в дужках:</span> <strong id="dualTrScaleLabel">70%</strong>
                         <button class="slider-reset-btn is-default" data-reset-field="dualTrScale" type="button" title="Повернути за замовчуванням" aria-label="Повернути за замовчуванням" data-i18n-title="app.resetFieldTitle" data-i18n-aria="app.resetFieldTitle"><svg viewBox="0 0 16 16" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7.5A5 5 0 1 1 4.5 11.2"/><path d="M3 3.5v4h4"/></svg></button>
                       </div>
                       <input id="dualTrScaleSlider" class="compact-slider" type="range" min="50" max="100" step="5" value="70">
@@ -821,7 +829,7 @@
             <div class="settings-group-head-row">
               <div>
                 <div class="settings-group-heading" style="margin-bottom:2px;" data-i18n="settings.translationsTitle">Переклади Біблії</div>
-                <div class="settings-row-desc" data-i18n="settings.translationsDesc">Налаштуйте підпис перекладу на слайді (у дужках) та видимість у верхньому списку.</div>
+                <div class="settings-row-desc" data-i18n="settings.translationsDesc">Налаштуйте посилання перекладу на слайді (у дужках) та видимість у верхньому списку.</div>
               </div>
               <div class="settings-actions-row">
                 <button id="openBiblesFolderBtn" class="btn btn-ghost btn-xs" type="button" title="Відкрити папку з файлами перекладів" data-i18n-title="settings.openFolderTitle">
@@ -1057,7 +1065,7 @@
                 <input id="addTrNameInput" type="text" maxlength="120">
               </label>
               <label class="add-tr-field add-tr-field-sm">
-                <span data-i18n="addTr.fieldShort">Підпис на слайді</span>
+                <span data-i18n="addTr.fieldShort">Посилання на слайді</span>
                 <input id="addTrShortInput" type="text" maxlength="24">
               </label>
               <label class="add-tr-field add-tr-field-xs">
@@ -1148,7 +1156,7 @@
         </label>
         <div class="add-tr-fields">
           <label class="add-tr-field">
-            <span data-i18n="addTr.fieldShort">Підпис на слайді</span>
+            <span data-i18n="addTr.fieldShort">Посилання на слайді</span>
             <input id="editModShortInput" type="text" maxlength="24">
           </label>
           <label class="add-tr-field add-tr-field-sm">

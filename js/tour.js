@@ -20,6 +20,8 @@
     getArrowsLabel: function () { return '↑↓ / ←→'; },
     getActiveTab: function () { return 'history'; },
     setActiveTab: function () {},
+    getAppearanceSubtab: function () { return 'bg'; },
+    setAppearanceSubtab: function () {},
     onBeforeStart: function () {},
     onFinish: function () {}
   };
@@ -28,6 +30,7 @@
   var active = false;
   var currentIndex = 0;
   var savedTabId = null;
+  var savedAppSubtab = null;
   var resizeRaf = 0;
   var resizeBound = false;
   var initialized = false;
@@ -67,7 +70,6 @@
         title: t('tour.s1Title'),
         bodyHtml: t('tour.s1Body', {
           searchRef: kbd(searchRefKey),
-          slash: kbd('/'),
           enter: kbd('Enter'),
           dblEnter: kbd('2× Enter')
         }),
@@ -141,31 +143,29 @@
         placement: 'bottom'
       },
       {
-        id: 'screen-tab',
-        selector: '.tabs-panel',
-        title: t('tour.s9Title'),
-        bodyHtml: t('tour.s9Body', {
-          f11: kbd('F11'),
-          dblClick: kbd('2×')
-        }),
-        placement: 'top',
-        tab: 'projector'
-      },
-      {
         id: 'history-tab',
         selector: '.tabs-panel',
-        title: t('tour.s10Title'),
-        bodyHtml: t('tour.s10Body', { rmb: kbd(BibleApp.I18n && BibleApp.I18n.getLang() === 'en' ? 'Right-click' : 'ПКМ') }),
+        title: t('tour.s9Title'),
+        bodyHtml: t('tour.s9Body', { rmb: kbd(BibleApp.I18n && BibleApp.I18n.getLang() === 'en' ? 'Right-click' : 'ПКМ') }),
         placement: 'top',
         tab: 'history'
       },
       {
         id: 'appearance-tab',
         selector: '.tabs-panel',
+        title: t('tour.s10Title'),
+        bodyHtml: t('tour.s10Body'),
+        placement: 'top',
+        tab: 'appearance',
+        appSubtab: 'bg'
+      },
+      {
+        id: 'screen-tab',
+        selector: '.tabs-panel',
         title: t('tour.s11Title'),
         bodyHtml: t('tour.s11Body'),
         placement: 'top',
-        tab: 'appearance'
+        tab: 'projector'
       },
       {
         id: 'settings-btn',
@@ -357,6 +357,9 @@
     if (step.tab && hooks.setActiveTab) {
       hooks.setActiveTab(step.tab);
     }
+    if (step.appSubtab && hooks.setAppearanceSubtab) {
+      hooks.setAppearanceSubtab(step.appSubtab);
+    }
 
     if (dom.stepBadge) {
       dom.stepBadge.textContent = t('tour.stepBadge', { cur: currentIndex + 1, total: total });
@@ -405,6 +408,7 @@
 
     var steps = getSteps();
     savedTabId = hooks.getActiveTab ? hooks.getActiveTab() : null;
+    savedAppSubtab = hooks.getAppearanceSubtab ? hooks.getAppearanceSubtab() : null;
     currentIndex = clamp(parseInt(startIndex, 10) || 0, 0, steps.length - 1);
     active = true;
     dom.overlay.classList.remove('hidden');
@@ -468,7 +472,11 @@
     if (savedTabId && hooks.setActiveTab) {
       hooks.setActiveTab(savedTabId);
     }
+    if (savedAppSubtab && hooks.setAppearanceSubtab) {
+      hooks.setAppearanceSubtab(savedAppSubtab);
+    }
     savedTabId = null;
+    savedAppSubtab = null;
     if (hooks.onFinish) {
       hooks.onFinish(!!completed);
     }
