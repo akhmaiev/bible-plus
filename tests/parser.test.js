@@ -380,5 +380,41 @@ test('Пошук ігнорує знаки наголосу (поча́тку ->
   assert.strictEqual(miss.results.length, 0);
 });
 
+test('SlideRenderer: мультивірші, розриви, паралельний режим та hasDualNumberDiff', function () {
+  var SR = require('../js/slideRenderer.js');
+  var multiHtml = SR.buildVerseHtml({
+    reference: 'Івана 3:16, 18',
+    verses: [
+      { verse: 16, text: 'Перший' },
+      { verse: 18, text: 'Третій' }
+    ],
+    translation: 'УБТ'
+  }, { dualRefMode: 'bottom-combined' });
+  assert.ok(multiHtml.indexOf('verse-gap-ellipsis') !== -1);
+  assert.ok(multiHtml.indexOf('verse-num-sup') !== -1);
+
+  var dualSlide = {
+    chapter: 3,
+    verseStart: 16,
+    verseEnd: 17,
+    reference: 'Івана 3:16–17',
+    translation: 'УБТ',
+    verses: [{ verse: 16, text: 'A' }, { verse: 17, text: 'B' }],
+    secondary: {
+      chapter: 3,
+      verse: 16,
+      verseEnd: 17,
+      reference: 'John 3:16–17',
+      translation: 'KJV',
+      verses: [{ verse: 16, text: 'X' }, { verse: 17, text: 'Y' }],
+      text: 'X Y'
+    }
+  };
+  assert.strictEqual(SR.hasDualNumberDiff(dualSlide), false);
+  var dualHtml = SR.buildVerseHtml(dualSlide, { dualRefMode: 'inline-end', showDualTranslation: true });
+  assert.ok(dualHtml.indexOf('dual-col-secondary') !== -1);
+  assert.ok(dualHtml.indexOf('dual-end-tr') !== -1);
+});
+
 console.log('\nРезультат: ' + passed + ' пройдено, ' + failed + ' помилок.');
 if (failed > 0) process.exit(1);

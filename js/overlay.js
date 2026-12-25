@@ -35,7 +35,7 @@
     textAlign: 'center',
     refAlign: 'right',
     refVPos: 'bottom',
-    showTranslation: true,
+    showTranslation: false,
     showDualTranslation: true,
     dualTrScale: 0.7,
     showDualDivider: true,
@@ -50,6 +50,17 @@
   var fadeTimer = null;
   var reconnectTimer = null;
   var es = null;
+
+  function isDemoMode() {
+    return !!(window.__BIBLE_DEMO__ || window.location.protocol === 'file:');
+  }
+
+  function applyUiLang(lang) {
+    var I18n = window.BibleApp && window.BibleApp.I18n;
+    if (!I18n) return;
+    I18n.setLang(lang);
+    I18n.applyDom(document);
+  }
 
   function t(key, fallback) {
     var I18n = window.BibleApp && window.BibleApp.I18n;
@@ -67,47 +78,14 @@
     }
   }
 
-  function escapeHtml(str) {
-    return String(str || '')
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;');
-  }
-
-  function formatTranslationLabel(tr) {
-    var s = String(tr || '').trim();
-    if (!s) return '';
-    if (s.charAt(0) === '(' && s.charAt(s.length - 1) === ')') return s;
-    return '(' + s + ')';
-  }
+  var Renderer = window.BibleApp && window.BibleApp.SlideRenderer;
 
   function isDarkColor(hex) {
-    var m = String(hex || '').trim().match(/^#([0-9a-f]{6})$/i);
-    if (!m) return false;
-    var r = parseInt(m[1].substr(0, 2), 16) / 255;
-    var g = parseInt(m[1].substr(2, 2), 16) / 255;
-    var b = parseInt(m[1].substr(4, 2), 16) / 255;
-    return (0.299 * r + 0.587 * g + 0.114 * b) < 0.45;
-  }
-
-  function getDualRefMode() {
-    var m = currentTheme && currentTheme.dualRefMode;
-    return (m === 'inline-end' || m === 'smart') ? 'inline-end' : 'bottom-combined';
-  }
-
-  function hasDualNumberDiff(slide) {
-    if (!slide || !slide.secondary) return false;
-    var chDiff = slide.secondary.chapter != null && slide.chapter != null && Number(slide.secondary.chapter) !== Number(slide.chapter);
-    var vDiff = slide.secondary.verse != null && slide.verseStart != null && Number(slide.secondary.verse) !== Number(slide.verseStart);
-    var pEnd = slide.verseEnd != null ? Number(slide.verseEnd) : Number(slide.verseStart);
-    var sEnd = slide.secondary.verseEnd != null ? Number(slide.secondary.verseEnd) : Number(slide.secondary.verse);
-    var endDiff = !isNaN(pEnd) && !isNaN(sEnd) && sEnd !== pEnd;
-    return chDiff || vDiff || endDiff;
+    return Renderer.isDarkColor(hex);
   }
 
   function hasSlideContent(slide) {
-    return !!(slide && (slide.reference || slide.text || (Array.isArray(slide.verses) && slide.verses.length)));
+    return Renderer.hasSlideContent(slide);
   }
 
   function getDisplaySlide() {
@@ -128,84 +106,11 @@
   }
 
   function buildVerseHtml(slide) {
-    var primaryHtml = '';
-    if (Array.isArray(slide.verses) && slide.verses.length > 1) {
-      var parts = [];
-      for (var i = 0; i < slide.verses.length; i++) {
-        var v = slide.verses[i];
-        if (i > 0) {
-          var prevNum = Number(slide.verses[i - 1].verse);
-          var curNum = Number(v.verse);
-          if (!isNaN(prevNum) && !isNaN(curNum) && curNum > prevNum + 1) {
-            parts.push('<span class="verse-gap-ellipsis">...</span>');
-          }
-        }
-        parts.push('<span class="verse-num-sup">' + escapeHtml(v.verse) + '</span>' + escapeHtml(v.text));
-      }
-      primaryHtml = parts.join(' ');
-    } else if (Array.isArray(slide.verses) && slide.verses.length === 1) {
-      primaryHtml = escapeHtml(slide.verses[0].text);
-    } else {
-      primaryHtml = escapeHtml(slide.text || '');
-    }
-
-    if (slide && slide.secondary && slide.secondary.text) {
-      var mode = getDualRefMode();
-      var showTr = currentTheme.showDualTranslation !== false;
-      var pTr = formatTranslationLabel(slide.translation);
-      var sTr = formatTranslationLabel(slide.secondary.translation);
-      var pEnd = (mode === 'inline-end' && showTr && pTr) ? (' <span class="dual-end-tr">' + escapeHtml(pTr) + '</span>') : '';
-      var sEnd = (mode === 'inline-end' && showTr && sTr) ? (' <span class="dual-end-tr">' + escapeHtml(sTr) + '</span>') : '';
-      return '<div class="dual-layout">' +
-        '<div class="dual-col dual-col-primary"><div class="dual-primary-text">' + primaryHtml + pEnd + '</div></div>' +
-        '<div class="dual-divider" aria-hidden="true"></div>' +
-        '<div class="dual-col dual-col-secondary"><div class="dual-secondary-text">' + escapeHtml(slide.secondary.text) + sEnd + '</div></div>' +
-        '</div>';
-    }
-    return primaryHtml;
+    return Renderer.buildVerseHtml(slide, currentTheme);
   }
 
   function applyRefDisplay(slide) {
-    if (!hasSlideContent(slide)) {
-      overlayRefBar.style.display = '';
-      overlayRefText.textContent = '';
-      overlayTrText.textContent = '';
-      return;
-    }
-    if (slide.secondary && slide.secondary.text) {
-      var mode = getDualRefMode();
-      var showTr = currentTheme.showDualTranslation !== false;
-      var diff = hasDualNumberDiff(slide);
-      var pTr = formatTranslationLabel(slide.translation);
-      var sTr = formatTranslationLabel(slide.secondary.translation);
-      overlayRefBar.style.display = '';
-      overlayTrText.textContent = '';
-      overlayTrText.style.display = 'none';
-      if (mode === 'inline-end') {
-        if (diff) {
-          overlayRefText.innerHTML = escapeHtml(slide.reference || '') +
-            '<span class="slide-ref-dot">•</span>' +
-            escapeHtml(slide.secondary.reference || '');
-        } else {
-          overlayRefText.textContent = slide.reference || '';
-        }
-      } else if (showTr) {
-        overlayRefText.innerHTML = escapeHtml(slide.reference || '') + ' <span class="slide-ref-tr">' + escapeHtml(pTr) + '</span>' +
-          '<span class="slide-ref-dot">•</span>' +
-          escapeHtml(slide.secondary.reference || '') + ' <span class="slide-ref-tr">' + escapeHtml(sTr) + '</span>';
-      } else if (diff) {
-        overlayRefText.innerHTML = escapeHtml(slide.reference || '') +
-          '<span class="slide-ref-dot">•</span>' +
-          escapeHtml(slide.secondary.reference || '');
-      } else {
-        overlayRefText.textContent = slide.reference || '';
-      }
-    } else {
-      overlayRefBar.style.display = '';
-      overlayRefText.textContent = slide.reference || '';
-      overlayTrText.textContent = formatTranslationLabel(slide.translation);
-      overlayTrText.style.display = currentTheme.showTranslation !== false ? 'inline' : 'none';
-    }
+    Renderer.applyRefDisplay(slide, currentTheme, overlayRefBar, overlayRefText, overlayTrText);
   }
 
   function fitOverlayText() {
@@ -219,23 +124,6 @@
     var maxFontBase = Number(currentTheme.maxFontSize) || 84;
     var refSizeBase = Number(currentTheme.refSize) || 50;
     var hasRefBar = !!(overlayRefBar && overlayRefBar.style.display !== 'none');
-
-    function binaryFit(targetH, cap, maxW) {
-      var low = minFont;
-      var high = Math.max(minFont, cap);
-      var best = minFont;
-      while (low <= high) {
-        var mid = Math.floor((low + high) / 2);
-        overlayVerseText.style.fontSize = mid + 'px';
-        if (overlayVerseText.scrollHeight <= targetH && overlayVerseText.scrollWidth <= maxW) {
-          best = mid;
-          low = mid + 1;
-        } else {
-          high = mid - 1;
-        }
-      }
-      return best;
-    }
 
     if (currentLayout === 'lower-third') {
       var ltRefPx = Math.max(13, Math.round((refSizeBase / 1080) * vh * 0.72));
@@ -251,8 +139,7 @@
       var maxH = Math.max(36, maxBoxH - refH);
       var cap = Math.min(44, Math.max(minFont, Math.round((maxFontBase / 1080) * vh * 0.65)));
       if (isDual) cap = Math.max(minFont, Math.round(cap * 0.88));
-      var size = binaryFit(maxH, cap, ltMaxW);
-      overlayVerseText.style.fontSize = size + 'px';
+      Renderer.binaryFitText(overlayVerseText, maxH, ltMaxW, minFont, cap);
       return;
     }
 
@@ -269,8 +156,7 @@
     if (isDualCols) fsCap = Math.max(minFont, Math.round(fsCap * 0.86));
     else if (isDual) fsCap = Math.max(minFont, Math.round(fsCap * 0.88));
 
-    var finalSize = binaryFit(Math.floor(fsMaxH * 0.94), fsCap, fsMaxW);
-    overlayVerseText.style.fontSize = finalSize + 'px';
+    Renderer.binaryFitText(overlayVerseText, Math.floor(fsMaxH * 0.94), fsMaxW, minFont, fsCap);
   }
 
   function applyLayout(overlayCfg) {
@@ -288,7 +174,7 @@
         merged.maxFontSize = Math.max(44, Math.min(120, Math.round(84 * Number(theme.fontScale))));
       }
       if (theme.refSize == null && theme.refScale != null) {
-        merged.refSize = Math.max(24, Math.min(72, Math.round(50 * Number(theme.refScale))));
+        merged.refSize = Math.max(30, Math.min(72, Math.round(50 * Number(theme.refScale))));
       }
       if (theme.refAlign == null && theme.refPosition != null) {
         merged.refAlign = (theme.refPosition === 'top' || theme.refPosition === 'bottom-center') ? 'center' : 'right';
@@ -320,11 +206,7 @@
     overlayVerseText.style.transitionDuration = ms + 'ms';
     overlayRefBar.style.transitionDuration = ms + 'ms';
 
-    var fontId = ['sans', 'verdana', 'calibri', 'serif'].indexOf(currentTheme.fontFamily) !== -1
-      ? currentTheme.fontFamily
-      : 'sans';
-    overlayBox.classList.remove('font-sans', 'font-verdana', 'font-calibri', 'font-serif');
-    overlayBox.classList.add('font-' + fontId);
+    Renderer.applyFontFamily(overlayBox, currentTheme.fontFamily);
 
     overlayBox.classList.remove('align-left', 'align-center', 'align-right');
     var tAlign = (currentTheme.textAlign === 'left' || currentTheme.textAlign === 'right') ? currentTheme.textAlign : 'center';
@@ -483,6 +365,24 @@
   applyLayout({ layout: currentLayout });
   applyTheme(currentTheme);
   renderLive(currentLive);
-  fetchInitialSnapshot();
-  connectStream();
+  if (isDemoMode() && window.BibleApp && window.BibleApp.SyncChannel) {
+    var sync = window.BibleApp.SyncChannel.create('overlay', function (payload) {
+      if (!payload || typeof payload !== 'object') return;
+      if (payload.type === 'BROADCAST_SNAPSHOT') {
+        if (payload.uiLang) applyUiLang(payload.uiLang);
+        applySnapshot(payload.snapshot || payload);
+      } else if (payload.type === 'UI_LANG_STATE') {
+        if (payload.uiLang) applyUiLang(payload.uiLang);
+      } else if (payload.type === 'CLOSE_OVERLAY') {
+        window.close();
+      }
+    });
+    window.addEventListener('beforeunload', function () {
+      sync.send({ type: 'OVERLAY_CLOSED' });
+    });
+    sync.send({ type: 'OVERLAY_READY' });
+  } else {
+    fetchInitialSnapshot();
+    connectStream();
+  }
 })();

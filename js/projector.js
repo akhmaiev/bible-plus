@@ -3,6 +3,7 @@
 
   var stage = document.getElementById('stage');
   var bgImageLayer = document.getElementById('bgImageLayer');
+  var bgVideoLayer = document.getElementById('bgVideoLayer');
   var dimLayer = document.getElementById('dimLayer');
   var contentLayer = document.getElementById('contentLayer');
   var verseWrap = document.getElementById('verseWrap');
@@ -28,6 +29,8 @@
     textColor: '#f8fafc',
     refColor: '#93c5fd',
     bgImageDataUrl: null,
+    bgVideoUrl: null,
+    clearToBlack: false,
     dimOpacity: 0.55,
     fontFamily: 'sans',
     maxFontSize: 84,
@@ -39,7 +42,7 @@
     textAlign: 'center',
     refAlign: 'right',
     refVPos: 'bottom',
-    showTranslation: true,
+    showTranslation: false,
     showDualTranslation: true,
     dualTrScale: 0.7,
     showDualDivider: true,
@@ -71,115 +74,22 @@
     }
   }
 
+  var Renderer = window.BibleApp && window.BibleApp.SlideRenderer;
+
   function escapeHtml(str) {
-    return String(str || '')
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;');
+    return Renderer.escapeHtml(str);
   }
 
   function formatTranslationLabel(tr) {
-    var s = String(tr || '').trim();
-    if (!s) return '';
-    if (s.charAt(0) === '(' && s.charAt(s.length - 1) === ')') return s;
-    return '(' + s + ')';
-  }
-
-  function getDualRefMode() {
-    var m = currentTheme && currentTheme.dualRefMode;
-    return (m === 'inline-end' || m === 'smart') ? 'inline-end' : 'bottom-combined';
-  }
-
-  function hasDualNumberDiff(slide) {
-    if (!slide || !slide.secondary) return false;
-    var chDiff = slide.secondary.chapter != null && slide.chapter != null && Number(slide.secondary.chapter) !== Number(slide.chapter);
-    var vDiff = slide.secondary.verse != null && slide.verseStart != null && Number(slide.secondary.verse) !== Number(slide.verseStart);
-    var pEnd = slide.verseEnd != null ? Number(slide.verseEnd) : Number(slide.verseStart);
-    var sEnd = slide.secondary.verseEnd != null ? Number(slide.secondary.verseEnd) : Number(slide.secondary.verse);
-    var endDiff = !isNaN(pEnd) && !isNaN(sEnd) && sEnd !== pEnd;
-    return chDiff || vDiff || endDiff;
+    return Renderer.formatTranslationLabel(tr);
   }
 
   function buildVerseHtml(slide) {
-    var primaryHtml = '';
-    if (Array.isArray(slide.verses) && slide.verses.length > 1) {
-      var parts = [];
-      for (var i = 0; i < slide.verses.length; i++) {
-        var v = slide.verses[i];
-        if (i > 0) {
-          var prevNum = Number(slide.verses[i - 1].verse);
-          var curNum = Number(v.verse);
-          if (!isNaN(prevNum) && !isNaN(curNum) && curNum > prevNum + 1) {
-            parts.push('<span class="verse-gap-ellipsis">...</span>');
-          }
-        }
-        parts.push('<span class="verse-num-sup">' + escapeHtml(v.verse) + '</span>' + escapeHtml(v.text));
-      }
-      primaryHtml = parts.join(' ');
-    } else if (Array.isArray(slide.verses) && slide.verses.length === 1) {
-      primaryHtml = escapeHtml(slide.verses[0].text);
-    } else {
-      primaryHtml = escapeHtml(slide.text || '');
-    }
-    if (slide && slide.secondary && slide.secondary.text) {
-      var mode = getDualRefMode();
-      var showTr = currentTheme.showDualTranslation !== false;
-      var pTr = formatTranslationLabel(slide.translation);
-      var sTr = formatTranslationLabel(slide.secondary.translation);
-      var pEnd = (mode === 'inline-end' && showTr && pTr) ? (' <span class="dual-end-tr">' + escapeHtml(pTr) + '</span>') : '';
-      var sEnd = (mode === 'inline-end' && showTr && sTr) ? (' <span class="dual-end-tr">' + escapeHtml(sTr) + '</span>') : '';
-      return '<div class="dual-layout">' +
-        '<div class="dual-col dual-col-primary"><div class="dual-primary-text">' + primaryHtml + pEnd + '</div></div>' +
-        '<div class="dual-divider" aria-hidden="true"></div>' +
-        '<div class="dual-col dual-col-secondary"><div class="dual-secondary-text">' + escapeHtml(slide.secondary.text) + sEnd + '</div></div>' +
-        '</div>';
-    }
-    return primaryHtml;
+    return Renderer.buildVerseHtml(slide, currentTheme);
   }
 
   function applyRefDisplay() {
-    var hasContent = !!(currentLive && (currentLive.reference || currentLive.text || (currentLive.verses && currentLive.verses.length)));
-    if (!hasContent) {
-      referenceBar.style.display = '';
-      referenceText.textContent = '';
-      translationText.textContent = '';
-      return;
-    }
-    if (currentLive.secondary && currentLive.secondary.text) {
-      var mode = getDualRefMode();
-      var showTr = currentTheme.showDualTranslation !== false;
-      var diff = hasDualNumberDiff(currentLive);
-      var pTr = formatTranslationLabel(currentLive.translation);
-      var sTr = formatTranslationLabel(currentLive.secondary.translation);
-      referenceBar.style.display = '';
-      translationText.textContent = '';
-      translationText.style.display = 'none';
-      if (mode === 'inline-end') {
-        if (diff) {
-          referenceText.innerHTML = escapeHtml(currentLive.reference || '') +
-            '<span class="slide-ref-dot">•</span>' +
-            escapeHtml(currentLive.secondary.reference || '');
-        } else {
-          referenceText.textContent = currentLive.reference || '';
-        }
-      } else if (showTr) {
-        referenceText.innerHTML = escapeHtml(currentLive.reference || '') + ' <span class="slide-ref-tr">' + escapeHtml(pTr) + '</span>' +
-          '<span class="slide-ref-dot">•</span>' +
-          escapeHtml(currentLive.secondary.reference || '') + ' <span class="slide-ref-tr">' + escapeHtml(sTr) + '</span>';
-      } else if (diff) {
-        referenceText.innerHTML = escapeHtml(currentLive.reference || '') +
-          '<span class="slide-ref-dot">•</span>' +
-          escapeHtml(currentLive.secondary.reference || '');
-      } else {
-        referenceText.textContent = currentLive.reference || '';
-      }
-    } else {
-      referenceBar.style.display = '';
-      referenceText.textContent = currentLive.reference || '';
-      translationText.textContent = formatTranslationLabel(currentLive.translation);
-      translationText.style.display = currentTheme.showTranslation ? 'inline' : 'none';
-    }
+    Renderer.applyRefDisplay(currentLive, currentTheme, referenceBar, referenceText, translationText);
   }
 
   function fitText() {
@@ -208,30 +118,12 @@
     if (isDualCols) cap = Math.max(minFont, Math.round(cap * 0.86));
     else if (isDual) cap = Math.max(minFont, Math.round(cap * 0.88));
 
-    var low = minFont;
-    var high = cap;
-    var best = minFont;
     var targetH = Math.floor(maxH * 0.94);
-    while (low <= high) {
-      var mid = Math.floor((low + high) / 2);
-      verseText.style.fontSize = mid + 'px';
-      if (verseText.scrollHeight <= targetH && verseText.scrollWidth <= maxW) {
-        best = mid;
-        low = mid + 1;
-      } else {
-        high = mid - 1;
-      }
-    }
-    verseText.style.fontSize = best + 'px';
+    Renderer.binaryFitText(verseText, targetH, maxW, minFont, cap);
   }
 
   function isLightColor(hex) {
-    var m = String(hex || '').trim().match(/^#([0-9a-f]{6})$/i);
-    if (!m) return false;
-    var r = parseInt(m[1].substr(0, 2), 16) / 255;
-    var g = parseInt(m[1].substr(2, 2), 16) / 255;
-    var b = parseInt(m[1].substr(4, 2), 16) / 255;
-    return (0.299 * r + 0.587 * g + 0.114 * b) > 0.65;
+    return Renderer.isLightColor(hex);
   }
 
   function updateReferenceSize() {
@@ -251,7 +143,7 @@
       merged.maxFontSize = Math.max(44, Math.min(120, Math.round(84 * Number(theme.fontScale))));
     }
     if (theme.refSize == null && theme.refScale != null) {
-      merged.refSize = Math.max(24, Math.min(72, Math.round(50 * Number(theme.refScale))));
+      merged.refSize = Math.max(30, Math.min(72, Math.round(50 * Number(theme.refScale))));
     }
     if (theme.refAlign == null && theme.refPosition != null) {
       merged.refAlign = (theme.refPosition === 'top' || theme.refPosition === 'bottom-center') ? 'center' : 'right';
@@ -263,13 +155,41 @@
     merged.paddingPct = (Number(merged.paddingPct) === 4) ? 4 : 7;
     currentTheme = merged;
 
-    var isLightBg = !currentTheme.bgImageDataUrl && isLightColor(currentTheme.bgColor);
+    var hasVideoBg = !!currentTheme.bgVideoUrl;
+    var hasImageBg = !hasVideoBg && !!currentTheme.bgImageDataUrl;
+    var isLightBg = !hasVideoBg && !hasImageBg && isLightColor(currentTheme.bgColor);
     stage.style.backgroundColor = currentTheme.bgColor || '#070b14';
-    stage.style.backgroundImage = currentTheme.bgImageDataUrl ? 'none' : (currentTheme.bgGradient || 'none');
+    stage.style.backgroundImage = (hasVideoBg || hasImageBg) ? 'none' : (currentTheme.bgGradient || 'none');
 
-    if (currentTheme.bgImageDataUrl) {
+    if (bgVideoLayer) {
+      if (hasVideoBg) {
+        var desiredSrc = String(currentTheme.bgVideoUrl);
+        if (bgVideoLayer.getAttribute('data-src') !== desiredSrc) {
+          bgVideoLayer.setAttribute('data-src', desiredSrc);
+          bgVideoLayer.src = desiredSrc;
+          bgVideoLayer.muted = true;
+          bgVideoLayer.loop = true;
+          bgVideoLayer.play().catch(function () {});
+        }
+        bgVideoLayer.classList.add('has-video');
+      } else {
+        if (bgVideoLayer.getAttribute('data-src')) {
+          bgVideoLayer.pause();
+          bgVideoLayer.removeAttribute('src');
+          bgVideoLayer.removeAttribute('data-src');
+          bgVideoLayer.load();
+        }
+        bgVideoLayer.classList.remove('has-video');
+      }
+    }
+
+    if (hasImageBg) {
       bgImageLayer.style.backgroundImage = 'url("' + currentTheme.bgImageDataUrl + '")';
       bgImageLayer.classList.add('has-image');
+      dimLayer.style.background = 'rgba(0, 0, 0, ' + (currentTheme.dimOpacity != null ? currentTheme.dimOpacity : 0.55) + ')';
+    } else if (hasVideoBg) {
+      bgImageLayer.style.backgroundImage = 'none';
+      bgImageLayer.classList.remove('has-image');
       dimLayer.style.background = 'rgba(0, 0, 0, ' + (currentTheme.dimOpacity != null ? currentTheme.dimOpacity : 0.55) + ')';
     } else {
       bgImageLayer.style.backgroundImage = 'none';
@@ -299,11 +219,7 @@
 
     updateReferenceSize();
 
-    var fontId = ['sans', 'verdana', 'calibri', 'serif'].indexOf(currentTheme.fontFamily) !== -1
-      ? currentTheme.fontFamily
-      : 'sans';
-    contentLayer.classList.remove('font-sans', 'font-verdana', 'font-calibri', 'font-serif');
-    contentLayer.classList.add('font-' + fontId);
+    Renderer.applyFontFamily(contentLayer, currentTheme.fontFamily);
     contentLayer.classList.remove('align-left', 'align-center', 'align-right');
     var tAlign = (currentTheme.textAlign === 'left' || currentTheme.textAlign === 'right') ? currentTheme.textAlign : 'center';
     contentLayer.classList.add('align-' + tAlign);
@@ -324,6 +240,16 @@
     contentLayer.classList.remove('sec-style-dim', 'sec-style-warm', 'sec-style-italic', 'sec-style-same');
     contentLayer.classList.add('sec-style-' + secStyle);
 
+    var hasLiveText = !!(currentLive && (currentLive.reference || currentLive.text || (currentLive.verses && currentLive.verses.length)));
+    var effectiveBlack = !!currentLive.isBlack || (!!currentTheme.clearToBlack && (!!currentLive.isCleared || !hasLiveText));
+    blackoutLayer.classList.toggle('active', effectiveBlack);
+    contentLayer.classList.toggle('is-cleared', !!(currentLive.isCleared || effectiveBlack));
+
+    if (bgVideoLayer && hasVideoBg) {
+      if (effectiveBlack) bgVideoLayer.pause();
+      else bgVideoLayer.play().catch(function () {});
+    }
+
     var hasLiveContent = !!(currentLive && (currentLive.reference || currentLive.text || (currentLive.verses && currentLive.verses.length)));
     if (hasLiveContent) {
       verseText.innerHTML = buildVerseHtml(currentLive);
@@ -339,11 +265,16 @@
     if (!state) return;
     currentLive = Object.assign({}, currentLive, state);
 
-    blackoutLayer.classList.toggle('active', !!currentLive.isBlack);
-    contentLayer.classList.toggle('is-cleared', !!(currentLive.isCleared || currentLive.isBlack));
-
     var hasContent = !!(currentLive.reference || currentLive.text || (currentLive.verses && currentLive.verses.length));
+    var effectiveBlack = !!currentLive.isBlack || (!!currentTheme.clearToBlack && (!!currentLive.isCleared || !hasContent));
+    blackoutLayer.classList.toggle('active', effectiveBlack);
+    contentLayer.classList.toggle('is-cleared', !!(currentLive.isCleared || effectiveBlack));
     contentLayer.classList.toggle('is-empty', !hasContent);
+
+    if (bgVideoLayer && currentTheme.bgVideoUrl) {
+      if (effectiveBlack) bgVideoLayer.pause();
+      else bgVideoLayer.play().catch(function () {});
+    }
 
     var renderKey = JSON.stringify({
       ref: currentLive.reference,
@@ -413,6 +344,10 @@
     }
   }
 
+  function isMacOs() {
+    return /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent || '');
+  }
+
   function toggleFullscreen() {
     if (window.pywebview && window.pywebview.api && typeof window.pywebview.api.toggle_projector_fullscreen === 'function') {
       window.pywebview.api.toggle_projector_fullscreen();
@@ -423,21 +358,28 @@
       }, 150);
       return;
     }
-    if (!document.fullscreenElement) {
+    var fsEl = document.fullscreenElement || document.webkitFullscreenElement;
+    if (!fsEl) {
       var el = document.documentElement;
       if (el.requestFullscreen) {
         el.requestFullscreen().catch(function () {});
+      } else if (el.webkitRequestFullscreen) {
+        el.webkitRequestFullscreen();
       }
     } else if (document.exitFullscreen) {
       document.exitFullscreen().catch(function () {});
+    } else if (document.webkitExitFullscreen) {
+      document.webkitExitFullscreen();
     }
   }
 
   stage.addEventListener('dblclick', toggleFullscreen);
-  document.addEventListener('fullscreenchange', function () {
+  function onFullscreenChange() {
     updateFullscreenHint();
     window.setTimeout(fitText, 120);
-  });
+  }
+  document.addEventListener('fullscreenchange', onFullscreenChange);
+  document.addEventListener('webkitfullscreenchange', onFullscreenChange);
 
   // Auto-hide mouse cursor after 2s idle
   function resetCursorTimer() {
@@ -468,6 +410,9 @@
     if (!I18n) return;
     I18n.setLang(lang);
     document.title = I18n.t('projector.pageTitle');
+    if (isMacOs() && fullscreenHint) {
+      fullscreenHint.setAttribute('data-i18n-html', 'projector.fsHintMac');
+    }
     I18n.applyDom(document);
   }
 
@@ -551,6 +496,8 @@
         evt.preventDefault();
         if (document.fullscreenElement && document.exitFullscreen) {
           document.exitFullscreen().catch(function () {});
+        } else if (document.webkitFullscreenElement && document.webkitExitFullscreen) {
+          document.webkitExitFullscreen();
         } else if (window.pywebview && window.pywebview.api && typeof window.pywebview.api.toggle_projector_fullscreen === 'function') {
           window.pywebview.api.toggle_projector_fullscreen();
         }
@@ -583,8 +530,13 @@
     if (savedRaw) {
       var savedObj = JSON.parse(savedRaw);
       if (savedObj && savedObj.uiLang) applyUiLang(savedObj.uiLang);
+      else applyUiLang('uk');
+    } else {
+      applyUiLang('uk');
     }
-  } catch (e) {}
+  } catch (e) {
+    applyUiLang('uk');
+  }
   updateFullscreenHint();
   applyTheme(currentTheme);
   sync.send({ type: 'PROJECTOR_READY' });

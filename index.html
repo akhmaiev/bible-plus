@@ -6,6 +6,7 @@
   <title>Bible Plus — Пульт оператора</title>
   <meta name="theme-color" id="metaThemeColor" content="#18181b">
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%232563eb'/%3E%3Cpath d='M16 7v18M10 13h12' stroke='%23ffffff' stroke-width='3.2' stroke-linecap='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="css/fonts.css">
   <link rel="stylesheet" href="css/projector.css">
   <link rel="stylesheet" href="css/operator.css">
 </head>
@@ -176,6 +177,7 @@
           <div class="monitor-screen-frame">
             <div class="slide-stage mini-stage" id="previewStage">
               <div class="slide-bg-image" id="previewBgImage"></div>
+              <video class="slide-bg-video" id="previewBgVideo" autoplay loop muted playsinline preload="auto"></video>
               <div class="slide-dim-layer" id="previewDimLayer"></div>
               <div class="slide-content align-center ref-bottom-right" id="previewContent">
                 <div class="slide-verse-wrap" id="previewVerseWrap">
@@ -200,6 +202,7 @@
           <div class="monitor-screen-frame live-frame">
             <div class="slide-stage mini-stage" id="liveStage">
               <div class="slide-bg-image" id="liveBgImage"></div>
+              <video class="slide-bg-video" id="liveBgVideo" autoplay loop muted playsinline preload="auto"></video>
               <div class="slide-dim-layer" id="liveDimLayer"></div>
               <div class="slide-content align-center ref-bottom-right" id="liveContent">
                 <div class="slide-verse-wrap" id="liveVerseWrap">
@@ -210,6 +213,7 @@
                   <span class="slide-translation" id="liveTranslation"></span>
                 </div>
               </div>
+              <div class="mini-empty-overlay" id="liveEmptyOverlay" data-i18n="monitor.liveEmpty">Екран порожній</div>
               <div class="slide-blackout" id="liveBlackout"></div>
             </div>
           </div>
@@ -282,12 +286,12 @@
                     </div>
 
                     <div class="setting-group">
-                      <div class="setting-label" data-i18n="app.bgImage">Локальна статична картинка фону</div>
+                      <div class="setting-label" data-i18n="app.bgImage">Локальна картинка або відео фону (.mp4 / .webm)</div>
                       <div class="bg-upload-row">
-                        <button id="uploadBgBtn" class="btn btn-secondary btn-sm" type="button" data-i18n="app.chooseImage">Вибрати картинку…</button>
+                        <button id="uploadBgBtn" class="btn btn-secondary btn-sm" type="button" data-i18n="app.chooseImage">Обрати фон…</button>
                         <button id="removeBgBtn" class="btn btn-ghost btn-sm hidden" type="button" data-i18n="app.removeImage">Прибрати</button>
                         <span id="bgFileName" class="muted small-text">Не вибрано</span>
-                        <input id="uploadBgInput" type="file" accept="image/*" hidden>
+                        <input id="uploadBgInput" type="file" accept="image/*,video/mp4,video/webm,.mp4,.webm" hidden>
                       </div>
                     </div>
 
@@ -299,7 +303,7 @@
                       <input id="dimSlider" type="range" min="0" max="90" step="1" value="55">
                     </div>
 
-                    <div class="setting-group setting-group-wide">
+                    <div class="setting-group">
                       <div class="setting-label" data-i18n="app.colors">Кольори тексту</div>
                       <div class="color-pickers-row">
                         <label class="color-chip">
@@ -310,6 +314,14 @@
                           <input id="refColorInput" type="color" value="#93c5fd">
                           <span data-i18n="app.colorRef">Посилання</span>
                         </label>
+                      </div>
+                    </div>
+
+                    <div class="setting-group">
+                      <div class="setting-label" data-i18n="app.clearModeLabel">Коли текст приховано</div>
+                      <div class="segmented">
+                        <button class="seg-btn active" data-clear-mode="bg" type="button" data-i18n="app.clearModeBg">Лишати фон</button>
+                        <button class="seg-btn" data-clear-mode="black" type="button" data-i18n="app.clearModeBlack">Чорний екран</button>
                       </div>
                     </div>
                   </div>
@@ -323,6 +335,12 @@
                     <div class="setting-group">
                       <div class="setting-label" data-i18n="app.font">Шрифт</div>
                       <select id="fontFamilySelect" class="settings-select appearance-select" aria-label="Шрифт слайду" data-i18n-aria="app.font">
+                        <optgroup label="Сучасні (вбудовані)" data-i18n-label="app.fontGroupModern">
+                          <option value="inter" data-i18n="app.fontInter">Inter (Чистий)</option>
+                          <option value="montserrat" data-i18n="app.fontMontserrat">Montserrat (Виразний)</option>
+                          <option value="roboto-slab" data-i18n="app.fontRobotoSlab">Roboto Slab (Акцентний)</option>
+                          <option value="literata" data-i18n="app.fontLiterata">Literata (Книжковий)</option>
+                        </optgroup>
                         <optgroup label="Без засічок" data-i18n-label="app.fontGroupSans">
                           <option value="sans" selected data-i18n="app.fontSans">Segoe UI (Стандарт)</option>
                           <option value="verdana" data-i18n="app.fontVerdana">Verdana (Широкий)</option>
@@ -331,6 +349,7 @@
                         <optgroup label="Із засічками" data-i18n-label="app.fontGroupSerif">
                           <option value="serif" data-i18n="app.fontSerif">Georgia (Із засічками)</option>
                         </optgroup>
+                        <optgroup id="systemFontsOptgroup" label="Шрифти системи" data-i18n-label="app.fontGroupSystem" hidden></optgroup>
                       </select>
                     </div>
 
@@ -419,13 +438,13 @@
                         <span data-i18n="app.refSize">Розмір шрифту посилання:</span> <strong id="refSizeLabel">50 px</strong>
                         <button class="slider-reset-btn is-default" data-reset-field="refSize" type="button" title="Повернути за замовчуванням" aria-label="Повернути за замовчуванням" data-i18n-title="app.resetFieldTitle" data-i18n-aria="app.resetFieldTitle"><svg viewBox="0 0 16 16" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7.5A5 5 0 1 1 4.5 11.2"/><path d="M3 3.5v4h4"/></svg></button>
                       </div>
-                      <input id="refSizeSlider" class="compact-slider" type="range" min="24" max="72" step="2" value="50">
+                      <input id="refSizeSlider" class="compact-slider" type="range" min="30" max="72" step="2" value="50">
                     </div>
 
                     <div class="setting-group setting-group-wide">
                       <div class="setting-label" data-i18n="app.translationLabel">Переклад у посиланні</div>
                       <label class="toggle-chip">
-                        <input id="showTranslationToggle" type="checkbox" checked>
+                        <input id="showTranslationToggle" type="checkbox">
                         <span data-i18n="app.showTranslation">Показувати переклад у дужках</span>
                       </label>
                     </div>
@@ -504,6 +523,7 @@
                     <input id="overlayLanToggle" type="checkbox">
                     <span data-i18n="screen.lanShort">Мережа (LAN)</span>
                   </label>
+                  <select id="overlayLanIpSelect" class="settings-select lan-ip-select hidden" aria-label="Мережевий інтерфейс (IP)" data-i18n-aria="screen.lanIpAria"></select>
                 </div>
               </nav>
 
@@ -684,6 +704,10 @@
         <div class="book-picker-section book-picker-nt">
           <div class="book-picker-col-header" data-i18n="picker.nt">Новий Завіт</div>
           <div id="ntBooksGrid" class="book-picker-two-col"></div>
+        </div>
+        <div id="dcBooksSection" class="book-picker-section book-picker-dc hidden">
+          <div class="book-picker-col-header" data-i18n="picker.dc">Неканонічні книги</div>
+          <div id="dcBooksGrid" class="book-picker-two-col"></div>
         </div>
       </div>
       <div id="bookPickerInlineChapters" class="book-picker-inline-chapters hidden"></div>
@@ -1004,7 +1028,7 @@
                 <div class="about-app-info">
                   <div class="about-app-title-row">
                     <span class="about-app-name" data-i18n="settings.aboutName">Bible Plus</span>
-                    <span class="version-badge">v0.2.1</span>
+                    <span class="version-badge">v0.3.0</span>
                   </div>
                   <div class="about-app-meta" data-i18n="settings.aboutMeta">2026 • Vibe-coded by Ruslan with Gemini AI</div>
                 </div>
@@ -1071,12 +1095,12 @@
               <label class="add-tr-field add-tr-field-xs">
                 <span data-i18n="addTr.fieldLang">Мова</span>
                 <select id="addTrLangSelect">
-                  <option value="uk">Українська (uk)</option>
-                  <option value="ru">Російська (ru)</option>
-                  <option value="en">Англійська (en)</option>
-                  <option value="pl">Польська (pl)</option>
-                  <option value="de">Німецька (de)</option>
-                  <option value="other">Інша</option>
+                  <option value="uk" data-i18n="lang.uk">Українська (uk)</option>
+                  <option value="ru" data-i18n="lang.ru">Російська (ru)</option>
+                  <option value="en" data-i18n="lang.en">Англійська (en)</option>
+                  <option value="pl" data-i18n="lang.pl">Польська (pl)</option>
+                  <option value="de" data-i18n="lang.de">Німецька (de)</option>
+                  <option value="other" data-i18n="lang.other">Інша</option>
                 </select>
               </label>
             </div>
@@ -1162,12 +1186,12 @@
           <label class="add-tr-field add-tr-field-sm">
             <span data-i18n="addTr.fieldLang">Мова</span>
             <select id="editModLangSelect">
-              <option value="uk">Українська (uk)</option>
-              <option value="ru">Російська (ru)</option>
-              <option value="en">Англійська (en)</option>
-              <option value="pl">Польська (pl)</option>
-              <option value="de">Німецька (de)</option>
-              <option value="other">Інша</option>
+              <option value="uk" data-i18n="lang.uk">Українська (uk)</option>
+              <option value="ru" data-i18n="lang.ru">Російська (ru)</option>
+              <option value="en" data-i18n="lang.en">Англійська (en)</option>
+              <option value="pl" data-i18n="lang.pl">Польська (pl)</option>
+              <option value="de" data-i18n="lang.de">Німецька (de)</option>
+              <option value="other" data-i18n="lang.other">Інша</option>
             </select>
           </label>
         </div>
@@ -1223,6 +1247,7 @@
     <div class="preview-lightbox-frame">
       <div class="slide-stage" id="lightboxStage">
         <div class="slide-bg-image" id="lightboxBgImage"></div>
+        <video class="slide-bg-video" id="lightboxBgVideo" autoplay loop muted playsinline preload="auto"></video>
         <div class="slide-dim-layer" id="lightboxDimLayer"></div>
         <div class="slide-content align-center ref-v-bottom ref-h-right" id="lightboxContent">
           <div class="slide-verse-wrap" id="lightboxVerseWrap">
@@ -1245,6 +1270,7 @@
   <script src="js/versification.js"></script>
   <script src="js/bibleStore.js"></script>
   <script src="js/syncChannel.js"></script>
+  <script src="js/slideRenderer.js"></script>
   <script src="js/i18n.js"></script>
   <script src="js/tour.js"></script>
   <script src="js/operator.js"></script>

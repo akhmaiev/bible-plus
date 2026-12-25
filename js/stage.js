@@ -3,6 +3,7 @@
 
   var stageShell = document.getElementById('stageShell');
   var stageRef = document.getElementById('stageRef');
+  var stageHallStatus = document.getElementById('stageHallStatus');
   var stageClock = document.getElementById('stageClock');
   var stageMain = document.getElementById('stageMain');
   var stageVerseWrap = document.getElementById('stageVerseWrap');
@@ -11,6 +12,8 @@
   var stageNextRef = document.getElementById('stageNextRef');
   var stageNextText = document.getElementById('stageNextText');
   var stageFsHint = document.getElementById('stageFsHint');
+
+  var Renderer = window.BibleApp && window.BibleApp.SlideRenderer;
 
   var currentLive = {
     reference: '',
@@ -33,55 +36,44 @@
   var reconnectTimer = null;
   var es = null;
 
-  function escapeHtml(str) {
-    return String(str || '')
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;');
+  function isDemoMode() {
+    return !!(window.__BIBLE_DEMO__ || window.location.protocol === 'file:');
+  }
+
+  function isMacOs() {
+    return /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent || '');
+  }
+
+  function applyUiLang(lang) {
+    var I18n = window.BibleApp && window.BibleApp.I18n;
+    if (!I18n) return;
+    I18n.setLang(lang);
+    document.title = I18n.t('stage.pageTitle');
+    if (isMacOs() && stageFsHint) {
+      stageFsHint.setAttribute('data-i18n-html', 'projector.fsHintMac');
+    }
+    I18n.applyDom(document);
+  }
+
+  function t(key, fallback) {
+    var I18n = window.BibleApp && window.BibleApp.I18n;
+    if (I18n && typeof I18n.t === 'function') {
+      var val = I18n.t(key);
+      if (val && val !== key) return val;
+    }
+    return fallback || key;
   }
 
   function formatTranslationLabel(tr) {
-    var s = String(tr || '').trim();
-    if (!s) return '';
-    if (s.charAt(0) === '(' && s.charAt(s.length - 1) === ')') return s;
-    return '(' + s + ')';
+    return Renderer.formatTranslationLabel(tr);
   }
 
   function hasSlideContent(slide) {
-    return !!(slide && (slide.reference || slide.text || (Array.isArray(slide.verses) && slide.verses.length)));
+    return Renderer.hasSlideContent(slide);
   }
 
   function buildVerseHtml(slide) {
-    var primaryHtml = '';
-    if (Array.isArray(slide.verses) && slide.verses.length > 1) {
-      var parts = [];
-      for (var i = 0; i < slide.verses.length; i++) {
-        var v = slide.verses[i];
-        if (i > 0) {
-          var prevNum = Number(slide.verses[i - 1].verse);
-          var curNum = Number(v.verse);
-          if (!isNaN(prevNum) && !isNaN(curNum) && curNum > prevNum + 1) {
-            parts.push('<span class="verse-gap-ellipsis">...</span>');
-          }
-        }
-        parts.push('<span class="verse-num-sup">' + escapeHtml(v.verse) + '</span>' + escapeHtml(v.text));
-      }
-      primaryHtml = parts.join(' ');
-    } else if (Array.isArray(slide.verses) && slide.verses.length === 1) {
-      primaryHtml = escapeHtml(slide.verses[0].text);
-    } else {
-      primaryHtml = escapeHtml(slide.text || '');
-    }
-
-    if (slide && slide.secondary && slide.secondary.text) {
-      return '<div class="dual-layout">' +
-        '<div class="dual-col dual-col-primary"><div class="dual-primary-text">' + primaryHtml + '</div></div>' +
-        '<div class="dual-divider" aria-hidden="true"></div>' +
-        '<div class="dual-col dual-col-secondary"><div class="dual-secondary-text">' + escapeHtml(slide.secondary.text) + '</div></div>' +
-        '</div>';
-    }
-    return primaryHtml;
+    return Renderer.buildVerseHtml(slide, { dualLayout: currentDualLayout }, { noInlineTr: true });
   }
 
   function fitStageText() {
@@ -100,21 +92,7 @@
       : (isDual
         ? Math.max(minFont, Math.round(Math.min(maxH * 0.115, maxW * 0.048)))
         : Math.max(minFont, Math.round(Math.min(maxH * 0.24, maxW * 0.085))));
-    var low = minFont;
-    var high = hardCap;
-    var best = minFont;
-
-    while (low <= high) {
-      var mid = Math.floor((low + high) / 2);
-      stageVerseText.style.fontSize = mid + 'px';
-      if (stageVerseText.scrollHeight <= Math.floor(maxH * 0.96) && stageVerseText.scrollWidth <= maxW) {
-        best = mid;
-        low = mid + 1;
-      } else {
-        high = mid - 1;
-      }
-    }
-    stageVerseText.style.fontSize = best + 'px';
+    Renderer.binaryFitText(stageVerseText, Math.floor(maxH * 0.96), maxW, minFont, hardCap);
   }
 
   function updateClock() {
@@ -129,14 +107,37 @@
 
   function renderStage() {
     var hasContent = hasSlideContent(currentLive);
-    var isVisible = hasContent && !currentLive.isBlack && !currentLive.isCleared;
+    var isHallHidden = !!(currentLive.isBlack || currentLive.isCleared);
 
-    stageMain.classList.toggle('is-hidden', !isVisible);
-    if (isVisible) {
+    if (stageShell) {
+      stageShell.classList.toggle('is-hall-hidden', isHallHidden);
+    }
+    if (stageHallStatus) {
+      if (currentLive.isBlack) {
+        stageHallStatus.textContent = t('stage.hallBlack', 'ЗАЛ: ЧОРНИЙ ЕКРАН');
+        stageHallStatus.classList.remove('hidden');
+        stageHallStatus.classList.add('is-black');
+      } else if (currentLive.isCleared) {
+        stageHallStatus.textContent = t('stage.hallClear', 'ЗАЛ: ЛИШЕ ФОН');
+        stageHallStatus.classList.remove('hidden', 'is-black');
+      } else {
+        stageHallStatus.textContent = '';
+        stageHallStatus.classList.add('hidden');
+        stageHallStatus.classList.remove('is-black');
+      }
+    }
+
+    stageMain.classList.toggle('is-hidden', !hasContent);
+    if (hasContent) {
       var trLabel = formatTranslationLabel(currentLive.translation);
-      stageRef.textContent = currentLive.reference
+      var refLabel = currentLive.reference
         ? (currentLive.reference + (trLabel ? ' ' + trLabel : ''))
         : '';
+      if (currentLive.secondary && currentLive.secondary.reference) {
+        var sTrLabel = formatTranslationLabel(currentLive.secondary.translation);
+        refLabel += ' • ' + currentLive.secondary.reference + (sTrLabel ? ' ' + sTrLabel : '');
+      }
+      stageRef.textContent = refLabel;
       stageVerseText.innerHTML = buildVerseHtml(currentLive);
       fitStageText();
     } else {
@@ -145,7 +146,7 @@
     }
 
     var next = currentLive.nextVerse;
-    var showNext = !!(isVisible && currentStageCfg.showNext && next && next.text);
+    var showNext = !!(hasContent && currentStageCfg.showNext && next && next.text);
     stageNextBar.classList.toggle('hidden', !showNext);
     if (showNext) {
       stageNextRef.textContent = next.reference || '';
@@ -156,7 +157,7 @@
     }
 
     updateClock();
-    if (isVisible) {
+    if (hasContent) {
       window.requestAnimationFrame(fitStageText);
     }
   }
@@ -252,11 +253,15 @@
       }, 150);
       return;
     }
-    if (!document.fullscreenElement) {
+    var fsEl = document.fullscreenElement || document.webkitFullscreenElement;
+    if (!fsEl) {
       var el = document.documentElement;
       if (el.requestFullscreen) el.requestFullscreen().catch(function () {});
+      else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen();
     } else if (document.exitFullscreen) {
       document.exitFullscreen().catch(function () {});
+    } else if (document.webkitExitFullscreen) {
+      document.webkitExitFullscreen();
     }
   }
 
@@ -269,16 +274,20 @@
   }
 
   stageShell.addEventListener('dblclick', toggleFullscreen);
-  document.addEventListener('fullscreenchange', function () {
+  function onFullscreenChange() {
     updateFullscreenHint();
     window.setTimeout(fitStageText, 120);
-  });
+  }
+  document.addEventListener('fullscreenchange', onFullscreenChange);
+  document.addEventListener('webkitfullscreenchange', onFullscreenChange);
   document.addEventListener('keydown', function (evt) {
     if (evt.key === 'Escape') {
       if (isWindowFullscreen()) {
         evt.preventDefault();
         if (document.fullscreenElement && document.exitFullscreen) {
           document.exitFullscreen().catch(function () {});
+        } else if (document.webkitFullscreenElement && document.webkitExitFullscreen) {
+          document.webkitExitFullscreen();
         } else if (window.pywebview && window.pywebview.api && typeof window.pywebview.api.toggle_stage_fullscreen === 'function') {
           window.pywebview.api.toggle_stage_fullscreen();
         }
@@ -306,6 +315,9 @@
         if (savedObj && savedObj.uiLang) I18n.setLang(savedObj.uiLang);
       }
       document.title = I18n.t('stage.pageTitle');
+      if (isMacOs() && stageFsHint) {
+        stageFsHint.setAttribute('data-i18n-html', 'projector.fsHintMac');
+      }
       I18n.applyDom(document);
     }
   } catch (e) {}
@@ -315,6 +327,24 @@
   updateClock();
   window.setInterval(updateClock, 1000);
   renderStage();
-  fetchInitialSnapshot();
-  connectStream();
+  if (isDemoMode() && window.BibleApp && window.BibleApp.SyncChannel) {
+    var sync = window.BibleApp.SyncChannel.create('stage', function (payload) {
+      if (!payload || typeof payload !== 'object') return;
+      if (payload.type === 'BROADCAST_SNAPSHOT') {
+        if (payload.uiLang) applyUiLang(payload.uiLang);
+        applySnapshot(payload.snapshot || payload);
+      } else if (payload.type === 'UI_LANG_STATE') {
+        if (payload.uiLang) applyUiLang(payload.uiLang);
+      } else if (payload.type === 'CLOSE_STAGE') {
+        window.close();
+      }
+    });
+    window.addEventListener('beforeunload', function () {
+      sync.send({ type: 'STAGE_CLOSED' });
+    });
+    sync.send({ type: 'STAGE_READY' });
+  } else {
+    fetchInitialSnapshot();
+    connectStream();
+  }
 })();

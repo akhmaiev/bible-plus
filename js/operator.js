@@ -11,9 +11,25 @@
   var Sync = window.BibleApp.SyncChannel;
   var I18n = window.BibleApp.I18n;
   var Tour = window.BibleApp.Tour;
+  var Renderer = window.BibleApp.SlideRenderer;
 
   function t(key, params) {
     return (I18n && typeof I18n.t === 'function') ? I18n.t(key, params) : key;
+  }
+
+  function isDemoMode() {
+    return !!(window.__BIBLE_DEMO__ || (Store && typeof Store.isDemoMode === 'function' && Store.isDemoMode()));
+  }
+
+  function isMacOs() {
+    return /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent || '');
+  }
+
+  function getDemoAssetPath(relPath) {
+    var base = (window.__BIBLE_DEMO__ && window.__BIBLE_DEMO__.basePath)
+      ? String(window.__BIBLE_DEMO__.basePath)
+      : '';
+    return base + relPath;
   }
 
   // App state
@@ -36,6 +52,7 @@
     projectorAutoOpen: false,
     overlayLayout: 'lower-third',
     overlayLanEnabled: false,
+    overlayLanIp: '',
     overlayServerStatus: null,
     stageConnected: false,
     stageScreenMode: 'auto',
@@ -68,6 +85,7 @@
   };
 
   var projectorWindow = null;
+  var overlayWindow = null;
 
   var refItems = [];
   var refActiveIndex = 0;
@@ -81,6 +99,7 @@
 
   var MAX_PINNED = 10;
   var MAX_SELECTED_VERSES = 10;
+  var MAX_DUAL_SELECTED_VERSES = 5;
   var suppressHistoryClickUntil = 0;
   var moduleDropdownOpen = false;
   var dualDropdownMode = false;
@@ -194,7 +213,7 @@
     copyOverlayUrlBtn: document.getElementById('copyOverlayUrlBtn'),
     testOverlayBtn: document.getElementById('testOverlayBtn'),
     overlayLanToggle: document.getElementById('overlayLanToggle'),
-    overlayLanDesc: document.getElementById('overlayLanDesc'),
+    overlayLanIpSelect: document.getElementById('overlayLanIpSelect'),
     stageTabStatus: document.getElementById('stageTabStatus'),
     openStageBtn: document.getElementById('openStageBtn'),
     closeStageBtn: document.getElementById('closeStageBtn'),
@@ -233,6 +252,8 @@
     bookPickerInlineChapters: document.getElementById('bookPickerInlineChapters'),
     otBooksGrid: document.getElementById('otBooksGrid'),
     ntBooksGrid: document.getElementById('ntBooksGrid'),
+    dcBooksSection: document.getElementById('dcBooksSection'),
+    dcBooksGrid: document.getElementById('dcBooksGrid'),
     chaptersFlyout: document.getElementById('chaptersFlyout'),
     contextMenu: document.getElementById('contextMenu'),
     versesList: document.getElementById('versesList'),
@@ -264,6 +285,7 @@
     textColorInput: document.getElementById('textColorInput'),
     refColorInput: document.getElementById('refColorInput'),
     fontFamilySelect: document.getElementById('fontFamilySelect'),
+    systemFontsOptgroup: document.getElementById('systemFontsOptgroup'),
     showTranslationToggle: document.getElementById('showTranslationToggle'),
     showDualTranslationToggle: document.getElementById('showDualTranslationToggle'),
     dualTrScaleGroup: document.getElementById('dualTrScaleGroup'),
@@ -274,6 +296,7 @@
     previewLightboxClose: document.getElementById('previewLightboxClose'),
     lightboxStage: document.getElementById('lightboxStage'),
     lightboxBgImage: document.getElementById('lightboxBgImage'),
+    lightboxBgVideo: document.getElementById('lightboxBgVideo'),
     lightboxDimLayer: document.getElementById('lightboxDimLayer'),
     lightboxContent: document.getElementById('lightboxContent'),
     lightboxVerseWrap: document.getElementById('lightboxVerseWrap'),
@@ -285,6 +308,7 @@
 
     previewStage: document.getElementById('previewStage'),
     previewBgImage: document.getElementById('previewBgImage'),
+    previewBgVideo: document.getElementById('previewBgVideo'),
     previewDimLayer: document.getElementById('previewDimLayer'),
     previewContent: document.getElementById('previewContent'),
     previewVerseWrap: document.getElementById('previewVerseWrap'),
@@ -297,6 +321,7 @@
 
     liveStage: document.getElementById('liveStage'),
     liveBgImage: document.getElementById('liveBgImage'),
+    liveBgVideo: document.getElementById('liveBgVideo'),
     liveDimLayer: document.getElementById('liveDimLayer'),
     liveContent: document.getElementById('liveContent'),
     liveVerseWrap: document.getElementById('liveVerseWrap'),
@@ -328,18 +353,11 @@
   }
 
   function escapeHtml(str) {
-    return String(str || '')
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;');
+    return Renderer.escapeHtml(str);
   }
 
   function formatTranslationLabel(tr) {
-    var s = String(tr || '').trim();
-    if (!s) return '';
-    if (s.charAt(0) === '(' && s.charAt(s.length - 1) === ')') return s;
-    return '(' + s + ')';
+    return Renderer.formatTranslationLabel(tr);
   }
 
   function getPinSvgHtml(filled) {
@@ -487,10 +505,12 @@
       : String(enriched.text || '').trim();
     var textToCopy = primaryBody + (enriched.reference ? '\n\n' + enriched.reference : '');
     if (enriched.secondary && enriched.secondary.text) {
-      var secNum = (enriched.secondary.verse != null) ? (enriched.secondary.verse + ' ') : '';
+      var secBody = (Array.isArray(enriched.secondary.verses) && enriched.secondary.verses.length > 0)
+        ? formatVersesForCopy(enriched.secondary.verses)
+        : ((enriched.secondary.verse != null ? (enriched.secondary.verse + ' ') : '') + String(enriched.secondary.text || '').trim());
       textToCopy = primaryBody +
         '\n' + enriched.reference + ' ' + formatTranslationLabel(enriched.translation) +
-        '\n\n' + secNum + String(enriched.secondary.text || '').trim() +
+        '\n\n' + secBody +
         '\n' + enriched.secondary.reference + ' ' + formatTranslationLabel(enriched.secondary.translation);
     }
     copyPlainText(textToCopy, t('toast.copied'));
@@ -578,6 +598,7 @@
       projectorAutoOpen: !!state.projectorAutoOpen,
       overlayLayout: state.overlayLayout === 'fullscreen' ? 'fullscreen' : 'lower-third',
       overlayLanEnabled: !!state.overlayLanEnabled,
+      overlayLanIp: state.overlayLanIp || '',
       stageScreenMode: state.stageScreenMode || 'auto',
       stageShowNext: state.stageShowNext !== false,
       stageShowClock: state.stageShowClock !== false,
@@ -600,7 +621,20 @@
       sync.send({ type: 'FULL_SYNC', state: state.live, theme: state.theme, hotkeys: state.hotkeys, arrowMode: state.arrowMode, uiLang: state.uiLang });
     } else if (payload.type === 'PROJECTOR_CLOSED') {
       projectorWindow = null;
+      sync.removeTargetWindow('projector');
       setProjectorConnected(false);
+    } else if (payload.type === 'STAGE_READY') {
+      setStageConnected(true);
+      sync.send({ type: 'BROADCAST_SNAPSHOT', snapshot: buildFullBroadcastSnapshot(), uiLang: state.uiLang });
+    } else if (payload.type === 'STAGE_CLOSED') {
+      stageWindow = null;
+      sync.removeTargetWindow('stage');
+      setStageConnected(false);
+    } else if (payload.type === 'OVERLAY_READY') {
+      sync.send({ type: 'BROADCAST_SNAPSHOT', snapshot: buildFullBroadcastSnapshot(), uiLang: state.uiLang });
+    } else if (payload.type === 'OVERLAY_CLOSED') {
+      overlayWindow = null;
+      sync.removeTargetWindow('overlay');
     } else if (payload.type === 'REMOTE_KEY') {
       if (payload.action === 'NEXT') stepLive(1);
       else if (payload.action === 'PREV') stepLive(-1);
@@ -620,8 +654,10 @@
       if (mod && state.live && state.live.bookId && state.live.reference) {
         var next = Parser.stepVerse(mod, state.live, 1);
         if (next && next.text) {
+          var nextMeta = getBookById(next.bookId);
+          var cleanNextBook = getCleanBookDisplayName(nextMeta, next.bookName, mod && mod.language);
           nextVerse = {
-            reference: next.reference || '',
+            reference: Parser.formatReference(cleanNextBook, next.chapter, next.verseStart, next.verseEnd),
             text: String(next.text || '')
           };
         }
@@ -631,10 +667,30 @@
     return payload;
   }
 
+  function getActiveLanIp() {
+    var st = state.overlayServerStatus;
+    if (!st || !st.lanEnabled) return '';
+    var ips = Array.isArray(st.lanIps) && st.lanIps.length > 0
+      ? st.lanIps
+      : (st.lanIp ? [st.lanIp] : []);
+    if (ips.length === 0) return '';
+    if (state.overlayLanIp && ips.indexOf(state.overlayLanIp) !== -1) {
+      return state.overlayLanIp;
+    }
+    return ips[0];
+  }
+
   function getStageUrl() {
     var st = state.overlayServerStatus;
-    if (state.overlayLanEnabled && st && st.stageLanUrl) return st.stageLanUrl;
+    if (state.overlayLanEnabled && st && st.lanEnabled) {
+      var ip = getActiveLanIp();
+      if (ip && st.lanPort) return 'http://' + ip + ':' + st.lanPort + '/stage.html';
+      if (st.stageLanUrl) return st.stageLanUrl;
+    }
     if (st && st.stageLocalUrl) return st.stageLocalUrl;
+    if (isDemoMode() || !window.location.origin || window.location.origin === 'null' || window.location.protocol === 'file:') {
+      return 'http://127.0.0.1:17820/stage.html';
+    }
     return window.location.origin + '/stage.html';
   }
 
@@ -644,7 +700,15 @@
       el.stageTabStatus.textContent = connected ? t('proj.statusOn') : t('proj.statusOff');
       el.stageTabStatus.classList.toggle('is-connected', !!connected);
     }
-    if (el.openStageBtn) {
+    if (el.overlayLanIpSelect) {
+    el.overlayLanIpSelect.addEventListener('change', function () {
+      state.overlayLanIp = el.overlayLanIpSelect.value || '';
+      persistState();
+      renderOverlayControls();
+    });
+  }
+
+  if (el.openStageBtn) {
       el.openStageBtn.classList.toggle('hidden', !!connected);
     }
     if (el.closeStageBtn) {
@@ -659,7 +723,20 @@
     return copy;
   }
 
+  function buildFullBroadcastSnapshot() {
+    return {
+      live: buildLivePayloadForBroadcast(),
+      theme: sanitizeThemeForOverlay(state.theme),
+      overlay: { layout: state.overlayLayout || 'lower-third' },
+      stage: { showNext: state.stageShowNext !== false, showClock: state.stageShowClock !== false }
+    };
+  }
+
   function pushOverlayStateToServer(partial) {
+    if (isDemoMode()) {
+      sync.send({ type: 'BROADCAST_SNAPSHOT', snapshot: partial || {}, uiLang: state.uiLang });
+      return;
+    }
     try {
       fetch('/api/live', {
         method: 'POST',
@@ -671,8 +748,15 @@
 
   function getOverlayUrl() {
     var st = state.overlayServerStatus;
-    if (state.overlayLanEnabled && st && st.lanUrl) return st.lanUrl;
+    if (state.overlayLanEnabled && st && st.lanEnabled) {
+      var ip = getActiveLanIp();
+      if (ip && st.lanPort) return 'http://' + ip + ':' + st.lanPort + '/overlay.html';
+      if (st.lanUrl) return st.lanUrl;
+    }
     if (st && st.localUrl) return st.localUrl;
+    if (isDemoMode() || !window.location.origin || window.location.origin === 'null' || window.location.protocol === 'file:') {
+      return 'http://127.0.0.1:17820/overlay.html';
+    }
     return window.location.origin + '/overlay.html';
   }
 
@@ -683,6 +767,19 @@
     });
     if (el.overlayLanToggle) {
       el.overlayLanToggle.checked = !!state.overlayLanEnabled;
+    }
+    if (el.overlayLanIpSelect) {
+      var st = state.overlayServerStatus;
+      var ips = (st && st.lanEnabled && Array.isArray(st.lanIps)) ? st.lanIps : [];
+      if (state.overlayLanEnabled && ips.length > 1) {
+        var curIp = getActiveLanIp();
+        el.overlayLanIpSelect.innerHTML = ips.map(function (ip) {
+          return '<option value="' + escapeHtml(ip) + '"' + (ip === curIp ? ' selected' : '') + '>' + escapeHtml(ip) + '</option>';
+        }).join('');
+        el.overlayLanIpSelect.classList.remove('hidden');
+      } else {
+        el.overlayLanIpSelect.classList.add('hidden');
+      }
     }
     if (el.overlayUrlInput) {
       el.overlayUrlInput.value = getOverlayUrl();
@@ -702,6 +799,11 @@
   }
 
   function syncOverlayServerStatus(applyDesired) {
+    if (isDemoMode()) {
+      state.overlayLanEnabled = false;
+      renderOverlayControls();
+      return;
+    }
     var req;
     if (applyDesired && state.overlayLanEnabled) {
       req = fetch('/api/overlay-server', {
@@ -909,8 +1011,11 @@
 
   function updateBrowserFullscreenBtn() {
     if (!el.browserFullscreenBtn) return;
-    var isFs = !!document.fullscreenElement;
-    el.browserFullscreenBtn.title = isFs ? t('topbar.fullscreenExitTitle') : t('topbar.fullscreenTitle');
+    var isFs = !!(document.fullscreenElement || document.webkitFullscreenElement);
+    var mac = isMacOs();
+    el.browserFullscreenBtn.title = isFs
+      ? t(mac ? 'topbar.fullscreenExitTitleMac' : 'topbar.fullscreenExitTitle')
+      : t(mac ? 'topbar.fullscreenTitleMac' : 'topbar.fullscreenTitle');
     el.browserFullscreenBtn.setAttribute('aria-label', isFs ? t('topbar.fullscreenExitAria') : t('topbar.fullscreenAria'));
     el.browserFullscreenBtn.innerHTML = isFs
       ? '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 2v4H2M10 2v4h4M6 14v-4H2M10 14v-4h4"/></svg>'
@@ -919,18 +1024,25 @@
 
   if (el.browserFullscreenBtn) {
     el.browserFullscreenBtn.addEventListener('click', function () {
-      if (document.fullscreenElement) {
+      if (document.fullscreenElement || document.webkitFullscreenElement) {
         if (document.exitFullscreen) {
           document.exitFullscreen().catch(function () {});
+        } else if (document.webkitExitFullscreen) {
+          document.webkitExitFullscreen();
         }
-      } else if (document.documentElement && document.documentElement.requestFullscreen) {
-        document.documentElement.requestFullscreen().catch(function () {
-          showToast(t('toast.fullscreenBlocked'), 'error');
-        });
+      } else if (document.documentElement) {
+        if (document.documentElement.requestFullscreen) {
+          document.documentElement.requestFullscreen().catch(function () {
+            showToast(t('toast.fullscreenBlocked'), 'error');
+          });
+        } else if (document.documentElement.webkitRequestFullscreen) {
+          document.documentElement.webkitRequestFullscreen();
+        }
       }
     });
   }
   document.addEventListener('fullscreenchange', updateBrowserFullscreenBtn);
+  document.addEventListener('webkitfullscreenchange', updateBrowserFullscreenBtn);
 
   window.BibleApp = window.BibleApp || {};
   window.BibleApp.onNativeWindowState = function (st) {
@@ -964,11 +1076,15 @@
 
     if (stageWindow && !stageWindow.closed) {
       stageWindow.focus();
+      sync.addTargetWindow('stage', stageWindow);
       setStageConnected(true);
+      if (isDemoMode()) {
+        sync.send({ type: 'BROADCAST_SNAPSHOT', snapshot: buildFullBroadcastSnapshot(), uiLang: state.uiLang });
+      }
       return;
     }
     stageWindow = window.open(
-      'stage.html',
+      getDemoAssetPath('stage.html'),
       'churchBibleStage',
       'width=1280,height=720,menubar=no,toolbar=no,location=no,status=no'
     );
@@ -976,20 +1092,34 @@
       showToast(t('toast.popupBlocked'), 'error');
       return;
     }
+    sync.addTargetWindow('stage', stageWindow);
     setStageConnected(true);
-    pushOverlayStateToServer({
-      live: buildLivePayloadForBroadcast(),
-      stage: { showNext: state.stageShowNext !== false, showClock: state.stageShowClock !== false }
-    });
+    if (isDemoMode()) {
+      window.setTimeout(function () {
+        sync.send({ type: 'BROADCAST_SNAPSHOT', snapshot: buildFullBroadcastSnapshot(), uiLang: state.uiLang });
+      }, 350);
+      window.setTimeout(function () {
+        sync.send({ type: 'BROADCAST_SNAPSHOT', snapshot: buildFullBroadcastSnapshot(), uiLang: state.uiLang });
+      }, 900);
+    } else {
+      pushOverlayStateToServer({
+        live: buildLivePayloadForBroadcast(),
+        stage: { showNext: state.stageShowNext !== false, showClock: state.stageShowClock !== false }
+      });
+    }
   }
 
   function closeStage() {
     var api = getNativeApi();
     if (api && typeof api.close_stage === 'function') {
       api.close_stage().catch(function () {});
-    } else if (stageWindow && !stageWindow.closed) {
-      try { stageWindow.close(); } catch (e) {}
+    } else {
+      if (isDemoMode()) sync.send({ type: 'CLOSE_STAGE' });
+      if (stageWindow && !stageWindow.closed) {
+        try { stageWindow.close(); } catch (e) {}
+      }
       stageWindow = null;
+      sync.removeTargetWindow('stage');
     }
     setStageConnected(false);
   }
@@ -1014,7 +1144,7 @@
       return;
     }
     projectorWindow = window.open(
-      'projector.html',
+      getDemoAssetPath('projector.html'),
       'churchBibleProjector',
       'width=1280,height=720,menubar=no,toolbar=no,location=no,status=no'
     );
@@ -1025,7 +1155,10 @@
     sync.setTargetWindow(projectorWindow);
     window.setTimeout(function () {
       sync.send({ type: 'FULL_SYNC', state: state.live, theme: state.theme, hotkeys: state.hotkeys, arrowMode: state.arrowMode, uiLang: state.uiLang });
-    }, 450);
+    }, 350);
+    window.setTimeout(function () {
+      sync.send({ type: 'FULL_SYNC', state: state.live, theme: state.theme, hotkeys: state.hotkeys, arrowMode: state.arrowMode, uiLang: state.uiLang });
+    }, 900);
   }
 
   function closeProjector() {
@@ -1037,65 +1170,21 @@
       projectorWindow = null;
     }
     sync.send({ type: 'CLOSE_PROJECTOR' });
+    sync.removeTargetWindow('projector');
     setProjectorConnected(false);
   }
 
   // MINI SCREEN RENDERING
   function getDualRefMode() {
-    var m = state.theme && state.theme.dualRefMode;
-    return (m === 'inline-end' || m === 'smart') ? 'inline-end' : 'bottom-combined';
+    return Renderer.getDualRefMode(state.theme);
   }
 
   function getDualLayout() {
     return (state.theme && state.theme.dualLayout === 'columns') ? 'columns' : 'stack';
   }
 
-  function hasDualNumberDiff(slide) {
-    if (!slide || !slide.secondary) return false;
-    var chDiff = slide.secondary.chapter != null && slide.chapter != null && Number(slide.secondary.chapter) !== Number(slide.chapter);
-    var vDiff = slide.secondary.verse != null && slide.verseStart != null && Number(slide.secondary.verse) !== Number(slide.verseStart);
-    var pEnd = slide.verseEnd != null ? Number(slide.verseEnd) : Number(slide.verseStart);
-    var sEnd = slide.secondary.verseEnd != null ? Number(slide.secondary.verseEnd) : Number(slide.secondary.verse);
-    var endDiff = !isNaN(pEnd) && !isNaN(sEnd) && sEnd !== pEnd;
-    return chDiff || vDiff || endDiff;
-  }
-
   function buildVerseHtml(slide) {
-    if (!slide) return '';
-    var primaryHtml = '';
-    if (Array.isArray(slide.verses) && slide.verses.length > 1) {
-      var parts = [];
-      for (var i = 0; i < slide.verses.length; i++) {
-        var v = slide.verses[i];
-        if (i > 0) {
-          var prevNum = Number(slide.verses[i - 1].verse);
-          var curNum = Number(v.verse);
-          if (!isNaN(prevNum) && !isNaN(curNum) && curNum > prevNum + 1) {
-            parts.push('<span class="verse-gap-ellipsis">...</span>');
-          }
-        }
-        parts.push('<span class="verse-num-sup">' + escapeHtml(v.verse) + '</span>' + escapeHtml(v.text));
-      }
-      primaryHtml = parts.join(' ');
-    } else if (Array.isArray(slide.verses) && slide.verses.length === 1) {
-      primaryHtml = escapeHtml(slide.verses[0].text);
-    } else {
-      primaryHtml = escapeHtml(slide.text || '');
-    }
-    if (slide.secondary && slide.secondary.text) {
-      var mode = getDualRefMode();
-      var showTr = state.theme.showDualTranslation !== false;
-      var pTr = formatTranslationLabel(slide.translation);
-      var sTr = formatTranslationLabel(slide.secondary.translation);
-      var pEnd = (mode === 'inline-end' && showTr && pTr) ? (' <span class="dual-end-tr">' + escapeHtml(pTr) + '</span>') : '';
-      var sEnd = (mode === 'inline-end' && showTr && sTr) ? (' <span class="dual-end-tr">' + escapeHtml(sTr) + '</span>') : '';
-      return '<div class="dual-layout">' +
-        '<div class="dual-col dual-col-primary"><div class="dual-primary-text">' + primaryHtml + pEnd + '</div></div>' +
-        '<div class="dual-divider" aria-hidden="true"></div>' +
-        '<div class="dual-col dual-col-secondary"><div class="dual-secondary-text">' + escapeHtml(slide.secondary.text) + sEnd + '</div></div>' +
-        '</div>';
-    }
-    return primaryHtml;
+    return Renderer.buildVerseHtml(slide, state.theme);
   }
 
   function fitMiniText(wrapEl, textEl, stageEl, refBarEl, refEl, trEl) {
@@ -1125,41 +1214,50 @@
     if (isDualCols) cap = Math.max(minFont, Math.round(cap * 0.86));
     else if (isDual) cap = Math.max(minFont, Math.round(cap * 0.88));
 
-    var low = minFont;
-    var high = cap;
-    var best = minFont;
-    var targetH = Math.floor(maxH * 0.94);
-    while (low <= high) {
-      var mid = Math.floor((low + high) / 2);
-      textEl.style.fontSize = mid + 'px';
-      if (textEl.scrollHeight <= targetH && textEl.scrollWidth <= maxW) {
-        best = mid;
-        low = mid + 1;
-      } else {
-        high = mid - 1;
-      }
-    }
-    textEl.style.fontSize = best + 'px';
+    Renderer.binaryFitText(textEl, Math.floor(maxH * 0.94), maxW, minFont, cap);
   }
 
   function isLightColor(hex) {
-    var m = String(hex || '').trim().match(/^#([0-9a-f]{6})$/i);
-    if (!m) return false;
-    var r = parseInt(m[1].substr(0, 2), 16) / 255;
-    var g = parseInt(m[1].substr(2, 2), 16) / 255;
-    var b = parseInt(m[1].substr(4, 2), 16) / 255;
-    return (0.299 * r + 0.587 * g + 0.114 * b) > 0.65;
+    return Renderer.isLightColor(hex);
   }
 
-  function applyThemeToMiniStage(stageEl, bgEl, dimEl, contentEl, verseEl, refEl, trEl) {
+  function applyThemeToMiniStage(stageEl, bgEl, videoEl, dimEl, contentEl, verseEl, refEl, trEl) {
     var t = state.theme;
-    var isLightBg = !t.bgImageDataUrl && isLightColor(t.bgColor);
+    var hasVideoBg = !!t.bgVideoUrl;
+    var hasImageBg = !hasVideoBg && !!t.bgImageDataUrl;
+    var isLightBg = !hasVideoBg && !hasImageBg && isLightColor(t.bgColor);
     stageEl.style.backgroundColor = t.bgColor || '#070b14';
-    stageEl.style.backgroundImage = t.bgImageDataUrl ? 'none' : (t.bgGradient || 'none');
+    stageEl.style.backgroundImage = (hasVideoBg || hasImageBg) ? 'none' : (t.bgGradient || 'none');
 
-    if (t.bgImageDataUrl) {
+    if (videoEl) {
+      if (hasVideoBg) {
+        var desiredSrc = String(t.bgVideoUrl);
+        if (videoEl.getAttribute('data-src') !== desiredSrc) {
+          videoEl.setAttribute('data-src', desiredSrc);
+          videoEl.src = desiredSrc;
+          videoEl.muted = true;
+          videoEl.loop = true;
+          videoEl.play().catch(function () {});
+        }
+        videoEl.classList.add('has-video');
+      } else {
+        if (videoEl.getAttribute('data-src')) {
+          videoEl.pause();
+          videoEl.removeAttribute('src');
+          videoEl.removeAttribute('data-src');
+          videoEl.load();
+        }
+        videoEl.classList.remove('has-video');
+      }
+    }
+
+    if (hasImageBg) {
       bgEl.style.backgroundImage = 'url("' + t.bgImageDataUrl + '")';
       bgEl.classList.add('has-image');
+      dimEl.style.background = 'rgba(0, 0, 0, ' + t.dimOpacity + ')';
+    } else if (hasVideoBg) {
+      bgEl.style.backgroundImage = 'none';
+      bgEl.classList.remove('has-image');
       dimEl.style.background = 'rgba(0, 0, 0, ' + t.dimOpacity + ')';
     } else {
       bgEl.style.backgroundImage = 'none';
@@ -1192,9 +1290,7 @@
     verseEl.style.transitionDuration = transMs + 'ms';
     if (refEl.parentElement) refEl.parentElement.style.transitionDuration = transMs + 'ms';
 
-    var fontId = ['sans', 'verdana', 'calibri', 'serif'].indexOf(t.fontFamily) !== -1 ? t.fontFamily : 'sans';
-    contentEl.classList.remove('font-sans', 'font-verdana', 'font-calibri', 'font-serif');
-    contentEl.classList.add('font-' + fontId);
+    Renderer.applyFontFamily(contentEl, t.fontFamily);
     contentEl.classList.remove('align-left', 'align-center', 'align-right');
     var tAlign = (t.textAlign === 'left' || t.textAlign === 'right') ? t.textAlign : 'center';
     contentEl.classList.add('align-' + tAlign);
@@ -1218,44 +1314,7 @@
   }
 
   function applyDualRefToMonitor(slide, refBarEl, refEl, trEl) {
-    if (!slide || !refEl || !trEl) return;
-    var isDual = !!(slide.secondary && slide.secondary.text);
-    if (!isDual) {
-      if (refBarEl) refBarEl.style.display = '';
-      refEl.textContent = slide.reference || '';
-      trEl.textContent = formatTranslationLabel(slide.translation);
-      trEl.style.display = state.theme.showTranslation ? 'inline' : 'none';
-      return;
-    }
-
-    var mode = getDualRefMode();
-    var showTr = state.theme.showDualTranslation !== false;
-    var diff = hasDualNumberDiff(slide);
-    var pTr = formatTranslationLabel(slide.translation);
-    var sTr = formatTranslationLabel(slide.secondary.translation);
-
-    if (refBarEl) refBarEl.style.display = '';
-    trEl.textContent = '';
-    trEl.style.display = 'none';
-    if (mode === 'inline-end') {
-      if (diff) {
-        refEl.innerHTML = escapeHtml(slide.reference || '') +
-          '<span class="slide-ref-dot">•</span>' +
-          escapeHtml(slide.secondary.reference || '');
-      } else {
-        refEl.textContent = slide.reference || '';
-      }
-    } else if (showTr) {
-      refEl.innerHTML = escapeHtml(slide.reference || '') + ' <span class="slide-ref-tr">' + escapeHtml(pTr) + '</span>' +
-        '<span class="slide-ref-dot">•</span>' +
-        escapeHtml(slide.secondary.reference || '') + ' <span class="slide-ref-tr">' + escapeHtml(sTr) + '</span>';
-    } else if (diff) {
-      refEl.innerHTML = escapeHtml(slide.reference || '') +
-        '<span class="slide-ref-dot">•</span>' +
-        escapeHtml(slide.secondary.reference || '');
-    } else {
-      refEl.textContent = slide.reference || '';
-    }
+    Renderer.applyRefDisplay(slide, state.theme, refBarEl, refEl, trEl);
   }
 
   var lastLiveMonitorKey = '';
@@ -1264,7 +1323,7 @@
   function renderPreviewLightbox() {
     if (!el.previewLightbox || el.previewLightbox.classList.contains('hidden')) return;
     applyThemeToMiniStage(
-      el.lightboxStage, el.lightboxBgImage, el.lightboxDimLayer, el.lightboxContent,
+      el.lightboxStage, el.lightboxBgImage, el.lightboxBgVideo, el.lightboxDimLayer, el.lightboxContent,
       el.lightboxVerseText, el.lightboxReference, el.lightboxTranslation
     );
     var hasPreview = !!(state.preview && state.preview.reference);
@@ -1293,11 +1352,11 @@
 
   function renderMonitors() {
     applyThemeToMiniStage(
-      el.previewStage, el.previewBgImage, el.previewDimLayer, el.previewContent,
+      el.previewStage, el.previewBgImage, el.previewBgVideo, el.previewDimLayer, el.previewContent,
       el.previewVerseText, el.previewReference, el.previewTranslation
     );
     applyThemeToMiniStage(
-      el.liveStage, el.liveBgImage, el.liveDimLayer, el.liveContent,
+      el.liveStage, el.liveBgImage, el.liveBgVideo, el.liveDimLayer, el.liveContent,
       el.liveVerseText, el.liveReference, el.liveTranslation
     );
 
@@ -1331,10 +1390,15 @@
     // Live
     var hasLive = !!(state.live && state.live.reference);
     var liveDual = !!(hasLive && state.live.secondary && state.live.secondary.text);
-    if (el.liveEmptyOverlay) el.liveEmptyOverlay.classList.toggle('hidden', hasLive || state.live.isBlack);
+    var effectiveLiveBlack = !!state.live.isBlack || (!!state.theme.clearToBlack && (!!state.live.isCleared || !hasLive));
+    if (el.liveEmptyOverlay) el.liveEmptyOverlay.classList.toggle('hidden', hasLive || effectiveLiveBlack);
     el.liveContent.classList.toggle('is-empty', !hasLive);
-    el.liveContent.classList.toggle('is-cleared', !!(state.live.isCleared || state.live.isBlack));
-    el.liveBlackout.classList.toggle('active', !!state.live.isBlack);
+    el.liveContent.classList.toggle('is-cleared', !!(state.live.isCleared || effectiveLiveBlack));
+    el.liveBlackout.classList.toggle('active', effectiveLiveBlack);
+    if (el.liveBgVideo && state.theme.bgVideoUrl) {
+      if (effectiveLiveBlack) el.liveBgVideo.pause();
+      else el.liveBgVideo.play().catch(function () {});
+    }
     el.liveRefLabel.textContent = !hasLive
       ? '—'
       : (liveDual ? (state.live.reference + ' • ' + state.live.secondary.reference) : state.live.reference);
@@ -1433,11 +1497,15 @@
 
     var vStart = mapped.verseStart;
     var vEnd = mapped.verseEnd != null ? mapped.verseEnd : vStart;
+    var verses = [];
     var texts = [];
     for (var v = vStart; v <= vEnd; v++) {
       if (sChObj[String(v)] !== undefined) {
         var part = String(sChObj[String(v)]).trim();
-        if (part) texts.push(part);
+        if (part) {
+          texts.push(part);
+          verses.push({ verse: v, text: part, chapter: mapped.chapter });
+        }
       }
     }
     if (texts.length === 0) return null;
@@ -1446,6 +1514,7 @@
     var cleanSBookName = getCleanBookDisplayName(sMeta, sBook.name, sMod.language);
     return {
       text: texts.join(' '),
+      verses: verses,
       reference: Parser.formatReference(cleanSBookName, mapped.chapter, vStart, vEnd),
       translation: getModuleShortName(sMod),
       chapter: mapped.chapter,
@@ -1454,29 +1523,84 @@
     };
   }
 
-  function getSlideVerseNumbers(slide) {
-    if (!slide) return [];
-    var seen = {};
-    var nums = [];
-    if (Array.isArray(slide.verses) && slide.verses.length > 0) {
-      slide.verses.forEach(function (v) {
-        var n = Number(v && v.verse);
-        if (!isNaN(n) && n > 0 && !seen[n]) {
-          seen[n] = true;
-          nums.push(n);
+  function resolveSecondaryRange(pMod, sMod, bookId, chapter, verseNums) {
+    var sBook = Parser.findBookInModule(sMod, bookId);
+    if (!pMod || !sBook || !sBook.chapters || !Vers || !Array.isArray(verseNums) || verseNums.length === 0) {
+      return null;
+    }
+
+    var seen = Object.create(null);
+    var mappedVerses = [];
+    var chaptersSeen = [];
+    var hasHeaderOnly = false;
+
+    for (var i = 0; i < verseNums.length; i++) {
+      var mapped = Vers.resolveVerse(pMod, sMod, bookId, chapter, verseNums[i]);
+      if (!mapped) continue;
+      if (mapped.headerOnly) {
+        hasHeaderOnly = true;
+        continue;
+      }
+      var sChObj = sBook.chapters[String(mapped.chapter)];
+      if (!sChObj) continue;
+      var vStart = mapped.verseStart;
+      var vEnd = mapped.verseEnd != null ? mapped.verseEnd : vStart;
+      for (var v = vStart; v <= vEnd; v++) {
+        var key = mapped.chapter + ':' + v;
+        if (seen[key] || sChObj[String(v)] === undefined) continue;
+        var part = String(sChObj[String(v)]).trim();
+        if (!part) continue;
+        seen[key] = true;
+        if (chaptersSeen.indexOf(mapped.chapter) === -1) {
+          chaptersSeen.push(mapped.chapter);
         }
-      });
-    } else if (slide.verseStart) {
-      var a = Number(slide.verseStart);
-      var b = Number(slide.verseEnd || slide.verseStart);
-      for (var n = a; n <= b; n++) {
-        if (!seen[n]) {
-          seen[n] = true;
-          nums.push(n);
-        }
+        mappedVerses.push({ chapter: mapped.chapter, verse: v, text: part });
       }
     }
-    return nums.sort(function (x, y) { return x - y; });
+
+    if (mappedVerses.length === 0) {
+      return hasHeaderOnly ? { headerOnly: true } : null;
+    }
+
+    var sMeta = getBookById(bookId);
+    var cleanSBookName = getCleanBookDisplayName(sMeta, sBook.name, sMod.language);
+    var hasChapterSpan = chaptersSeen.length > 1;
+    var refStr = '';
+    var versesOut = mappedVerses;
+
+    if (hasChapterSpan) {
+      var first = mappedVerses[0];
+      var last = mappedVerses[mappedVerses.length - 1];
+      refStr = cleanSBookName + ' ' + first.chapter + ':' + first.verse + '–' + last.chapter + ':' + last.verse;
+      versesOut = mappedVerses.map(function (mv) {
+        return {
+          chapter: mv.chapter,
+          verse: mv.verse,
+          chapterLabel: mv.chapter + ':' + mv.verse,
+          text: mv.text
+        };
+      });
+    } else {
+      var onlyCh = mappedVerses[0].chapter;
+      var onlyNums = mappedVerses.map(function (mv) { return mv.verse; }).sort(function (a, b) { return a - b; });
+      refStr = cleanSBookName + ' ' + onlyCh + ':' + formatVerseNumbersList(onlyNums);
+      versesOut = mappedVerses.slice().sort(function (a, b) { return a.verse - b.verse; });
+    }
+
+    return {
+      text: joinVersesPlainText(versesOut),
+      verses: versesOut,
+      reference: refStr,
+      translation: getModuleShortName(sMod),
+      chapter: mappedVerses[0].chapter,
+      verse: versesOut[0].verse,
+      verseEnd: versesOut[versesOut.length - 1].verse,
+      hasChapterSpan: hasChapterSpan
+    };
+  }
+
+  function getSlideVerseNumbers(slide) {
+    return Renderer.getSlideVerseNumbers(slide);
   }
 
   function formatVerseNumbersList(nums) {
@@ -1521,12 +1645,14 @@
     var sMod = getSecondaryModule();
     if (!pMod || !sMod || !copy.bookId) return copy;
 
-    var isMulti = (Array.isArray(copy.verses) && copy.verses.length > 1) || copy.verseEnd > copy.verseStart;
-    if (isMulti) {
+    var verseNums = getSlideVerseNumbers(copy);
+    if (verseNums.length > MAX_DUAL_SELECTED_VERSES) {
       copy.secondaryNote = 'range';
       return copy;
     }
-    var resolved = resolveSecondaryVerse(pMod, sMod, copy.bookId, copy.chapter, copy.verseStart);
+    var resolved = verseNums.length > 1
+      ? resolveSecondaryRange(pMod, sMod, copy.bookId, copy.chapter, verseNums)
+      : resolveSecondaryVerse(pMod, sMod, copy.bookId, copy.chapter, copy.verseStart);
     if (resolved && resolved.headerOnly) {
       copy.secondaryNote = 'headerOnly';
     } else if (resolved) {
@@ -1535,6 +1661,72 @@
       copy.secondaryNote = 'missing';
     }
     return copy;
+  }
+
+  function resolveSlideInActiveModule(slide) {
+    if (!slide || !slide.bookId) return slide;
+    var mod = getActiveModule();
+    if (!mod) return enrichSlideWithSecondary(slide);
+    if (slide.moduleId && slide.moduleId === mod.id && slide.translation === getModuleShortName(mod)) {
+      return enrichSlideWithSecondary(slide);
+    }
+
+    var pBook = Parser.findBookInModule(mod, slide.bookId);
+    if (!pBook || !pBook.chapters) {
+      return enrichSlideWithSecondary(slide);
+    }
+
+    var srcVers = slide.versification || null;
+    var dstVers = mod.versification || (Vers && Vers.isSynodalPsalms(mod) ? 'synodal' : 'western');
+    var targetCh = Number(slide.chapter);
+    var srcNums = getSlideVerseNumbers(slide);
+    var targetNums = srcNums.slice();
+
+    if (slide.bookId === 'PSA' && srcVers && dstVers && srcVers !== dstVers) {
+      var fakeSrcPsa = srcVers === 'synodal'
+        ? { books: [{ id: 'PSA', chapters: { '22': { '1': 'x', '2': 'x', '3': 'x', '4': 'x', '5': 'x', '6': 'x' }, '23': { '1': 'x', '2': 'x', '3': 'x', '4': 'x', '5': 'x', '6': 'x', '7': 'x', '8': 'x', '9': 'x', '10': 'x' } } }] }
+        : { books: [{ id: 'PSA', chapters: { '22': { '1': 'x', '2': 'x', '3': 'x', '4': 'x', '5': 'x', '6': 'x', '7': 'x', '8': 'x', '9': 'x', '10': 'x' }, '23': { '1': 'x', '2': 'x', '3': 'x', '4': 'x', '5': 'x', '6': 'x' } } }] };
+      if (Vers && typeof Vers.resolvePosition === 'function') {
+        var mappedCh = null;
+        var mappedNums = [];
+        var seenM = Object.create(null);
+        srcNums.forEach(function (vn) {
+          var pos = Vers.resolvePosition(fakeSrcPsa, mod, slide.bookId, targetCh, vn);
+          if (pos) {
+            if (mappedCh === null) mappedCh = pos.chapter;
+            if (pos.chapter === mappedCh) {
+              var endV = pos.verseEnd != null ? pos.verseEnd : pos.verseStart;
+              for (var k = pos.verseStart; k <= endV; k++) {
+                if (!seenM[k]) {
+                  seenM[k] = true;
+                  mappedNums.push(k);
+                }
+              }
+            }
+          }
+        });
+        if (mappedCh !== null && mappedNums.length > 0) {
+          targetCh = mappedCh;
+          targetNums = mappedNums.sort(function (a, b) { return a - b; });
+        }
+      }
+    }
+
+    var chObj = pBook.chapters[String(targetCh)];
+    if (!chObj) {
+      return enrichSlideWithSecondary(slide);
+    }
+    var resolvedVerses = [];
+    for (var i = 0; i < targetNums.length; i++) {
+      var vn = targetNums[i];
+      if (chObj[String(vn)] !== undefined) {
+        resolvedVerses.push({ verse: vn, text: String(chObj[String(vn)]) });
+      }
+    }
+    if (resolvedVerses.length === 0) {
+      return enrichSlideWithSecondary(slide);
+    }
+    return buildSlide(pBook.id, pBook.name, targetCh, resolvedVerses);
   }
 
   // SELECTION / PREVIEW / LIVE ACTIONS
@@ -1547,6 +1739,8 @@
     var vStart = vNums[0];
     var vEnd = vNums[vNums.length - 1];
     return enrichSlideWithSecondary({
+      moduleId: mod ? mod.id : '',
+      versification: mod ? (mod.versification || (Vers && Vers.isSynodalPsalms(mod) ? 'synodal' : 'western')) : '',
       bookId: bookId,
       bookName: cleanName,
       chapter: chapter,
@@ -2105,14 +2299,25 @@
   function getAvailableBookIds(mod) {
     var ids = [];
     if (!mod || !Array.isArray(mod.books)) return ids;
-    var loadedSet = {};
+    var loadedSet = Object.create(null);
     mod.books.forEach(function (b) {
       if (b.chapters && Object.keys(b.chapters).length > 0) {
         loadedSet[String(b.id).toUpperCase()] = true;
       }
     });
+    var seen = Object.create(null);
     BOOKS_META.forEach(function (bm) {
-      if (loadedSet[bm.id]) ids.push(bm.id);
+      if (loadedSet[bm.id]) {
+        ids.push(bm.id);
+        seen[bm.id] = true;
+      }
+    });
+    mod.books.forEach(function (b) {
+      var bid = String(b.id || '').toUpperCase();
+      if (loadedSet[bid] && !seen[bid]) {
+        ids.push(bid);
+        seen[bid] = true;
+      }
     });
     return ids;
   }
@@ -2667,6 +2872,26 @@
 
     var otBooks = BOOKS_META.filter(function (b) { return b.testament === 'OT'; });
     var ntBooks = BOOKS_META.filter(function (b) { return b.testament === 'NT'; });
+    var canonIds = Object.create(null);
+    BOOKS_META.forEach(function (b) { canonIds[b.id] = true; });
+    var dcBooks = [];
+    if (mod && Array.isArray(mod.books)) {
+      mod.books.forEach(function (b) {
+        var key = String(b.id || '').toUpperCase();
+        if (!loadedSet[key] || canonIds[key]) return;
+        var meta = getBookById(key);
+        if (meta) {
+          dcBooks.push(meta);
+        } else {
+          dcBooks.push({
+            id: key,
+            name: b.name || key,
+            shortName: String(b.name || key).slice(0, 6),
+            testament: 'DC'
+          });
+        }
+      });
+    }
 
     if (el.bookPickerModal) {
       el.bookPickerModal.setAttribute('data-picker-view', bookPickerView);
@@ -2675,6 +2900,15 @@
     if (bookPickerView === 'tiles') {
       renderBookPickerTilesSection(el.otBooksGrid, otBooks, loadedSet, bookNameMap, modLang);
       renderBookPickerTilesSection(el.ntBooksGrid, ntBooks, loadedSet, bookNameMap, modLang);
+      if (el.dcBooksSection && el.dcBooksGrid) {
+        if (dcBooks.length > 0) {
+          el.dcBooksSection.classList.remove('hidden');
+          renderBookPickerTilesSection(el.dcBooksGrid, dcBooks, loadedSet, bookNameMap, modLang);
+        } else {
+          el.dcBooksSection.classList.add('hidden');
+          el.dcBooksGrid.innerHTML = '';
+        }
+      }
       var activeBookKey = String(state.activeBookId || '').toUpperCase();
       if (loadedSet[activeBookKey]) {
         showInlineChapters(activeBookKey);
@@ -2685,6 +2919,15 @@
       hideInlineChapters();
       renderBookPickerListSection(el.otBooksGrid, otBooks, loadedSet, bookNameMap);
       renderBookPickerListSection(el.ntBooksGrid, ntBooks, loadedSet, bookNameMap);
+      if (el.dcBooksSection && el.dcBooksGrid) {
+        if (dcBooks.length > 0) {
+          el.dcBooksSection.classList.remove('hidden');
+          renderBookPickerListSection(el.dcBooksGrid, dcBooks, loadedSet, bookNameMap);
+        } else {
+          el.dcBooksSection.classList.add('hidden');
+          el.dcBooksGrid.innerHTML = '';
+        }
+      }
     }
 
     applyBookPickerFilter();
@@ -2832,20 +3075,22 @@
 
       row.addEventListener('click', function (evt) {
         var verses = [];
-        if (!isDualActive() && evt.shiftKey && state.rangeAnchorVerse !== null) {
+        var maxSel = isDualActive() ? MAX_DUAL_SELECTED_VERSES : MAX_SELECTED_VERSES;
+        var limitToastKey = isDualActive() ? 'toast.dualRangeLimit' : 'toast.verseSelectLimit';
+        if (evt.shiftKey && state.rangeAnchorVerse !== null) {
           var a = Math.min(state.rangeAnchorVerse, vNum);
           var b = Math.max(state.rangeAnchorVerse, vNum);
           var rangeNums = vNums.filter(function (vn) { return vn >= a && vn <= b; });
-          if (rangeNums.length > MAX_SELECTED_VERSES) {
+          if (rangeNums.length > maxSel) {
             rangeNums = (vNum >= state.rangeAnchorVerse)
-              ? rangeNums.slice(0, MAX_SELECTED_VERSES)
-              : rangeNums.slice(rangeNums.length - MAX_SELECTED_VERSES);
-            showToast(t('toast.verseSelectLimit', { n: MAX_SELECTED_VERSES }), 'error');
+              ? rangeNums.slice(0, maxSel)
+              : rangeNums.slice(rangeNums.length - maxSel);
+            showToast(t(limitToastKey, { n: maxSel }), 'error');
           }
           rangeNums.forEach(function (vn) {
             verses.push({ verse: vn, text: chObj[String(vn)] });
           });
-        } else if (!isDualActive() && (evt.ctrlKey || evt.metaKey)) {
+        } else if (evt.ctrlKey || evt.metaKey) {
           var prevCur = (state.preview && state.preview.bookId === modBook.id && state.preview.chapter === state.activeChapter)
             ? getSlideVerseNumbers(state.preview)
             : [];
@@ -2856,8 +3101,8 @@
               nextNums.splice(existingIdx, 1);
             }
           } else {
-            if (nextNums.length >= MAX_SELECTED_VERSES) {
-              showToast(t('toast.verseSelectLimit', { n: MAX_SELECTED_VERSES }), 'error');
+            if (nextNums.length >= maxSel) {
+              showToast(t(limitToastKey, { n: maxSel }), 'error');
               return;
             }
             nextNums.push(vNum);
@@ -2870,9 +3115,6 @@
             }
           });
         } else {
-          if (isDualActive() && (evt.shiftKey || evt.ctrlKey || evt.metaKey)) {
-            showToast(t('toast.dualSingleVerseOnly'), 'warn');
-          }
           state.rangeAnchorVerse = vNum;
           verses.push({ verse: vNum, text: chObj[String(vNum)] });
         }
@@ -2901,7 +3143,7 @@
     refActiveIndex = 0;
   }
 
-  function applyRefChoice(choice, mode) {
+  function applyRefChoice(choice) {
     if (!choice) return;
     if (choice.kind === 'book') {
       el.refSearchInput.value = choice.bookName + ' ';
@@ -3011,7 +3253,7 @@
       itemEl.addEventListener('mousedown', function (evt) {
         evt.preventDefault();
         var idx = parseInt(itemEl.getAttribute('data-ref-idx'), 10);
-        applyRefChoice(refItems[idx], 'live');
+        applyRefChoice(refItems[idx]);
       });
     });
   }
@@ -3116,12 +3358,12 @@
     }
     if (evt.key === 'Tab' && refItems.length > 0) {
       evt.preventDefault();
-      applyRefChoice(refItems[refActiveIndex], 'preview');
+      applyRefChoice(refItems[refActiveIndex]);
       return;
     }
     if (evt.key === 'Enter' && refItems.length > 0) {
       evt.preventDefault();
-      applyRefChoice(refItems[refActiveIndex], 'live');
+      applyRefChoice(refItems[refActiveIndex]);
     }
   });
 
@@ -3388,8 +3630,9 @@
         label: t('ctx.toLive'),
         action: function () {
           if (o.fromHistory) {
-            setPreview(slide, true, { fromHistory: true });
-            sendToLive(slide, true, { skipHistoryReorder: true });
+            var resolved = resolveSlideInActiveModule(slide);
+            setPreview(resolved, true, { fromHistory: true });
+            sendToLive(resolved, true, { skipHistoryReorder: true });
           } else {
             setPreview(slide, false);
             sendToLive(slide, true);
@@ -3583,16 +3826,17 @@
 
       row.addEventListener('click', function () {
         if (Date.now() < suppressHistoryClickUntil) return;
-        setPreview(slide, true, { fromHistory: true });
+        setPreview(resolveSlideInActiveModule(slide), true, { fromHistory: true });
       });
       row.addEventListener('dblclick', function () {
         if (Date.now() < suppressHistoryClickUntil) return;
-        if (isLiveVisible() && isSameSlide(slide, state.live)) {
+        var resolved = resolveSlideInActiveModule(slide);
+        if (isLiveVisible() && isSameRenderedSlide(resolved, state.live)) {
           toggleClear();
           return;
         }
-        setPreview(slide, true, { fromHistory: true });
-        sendToLive(slide, true, { skipHistoryReorder: true });
+        setPreview(resolved, true, { fromHistory: true });
+        sendToLive(resolved, true, { skipHistoryReorder: true });
       });
       var pinEl = row.querySelector('.act-pin');
       if (pinEl) {
@@ -3820,7 +4064,10 @@
       b.classList.toggle('active', b.getAttribute('data-dual-ref-mode') === getDualRefMode());
     });
 
-    if (state.theme.bgImageDataUrl) {
+    if (state.theme.bgVideoUrl) {
+      el.removeBgBtn.classList.remove('hidden');
+      el.bgFileName.textContent = state.theme.bgVideoName || state.bgFileName || t('app.activeImage');
+    } else if (state.theme.bgImageDataUrl) {
       el.removeBgBtn.classList.remove('hidden');
       el.bgFileName.textContent = state.bgFileName || t('app.activeImage');
     } else {
@@ -3828,13 +4075,37 @@
       el.bgFileName.textContent = t('app.noImage');
     }
 
+    document.querySelectorAll('[data-clear-mode]').forEach(function (b) {
+      var mode = state.theme.clearToBlack ? 'black' : 'bg';
+      b.classList.toggle('active', b.getAttribute('data-clear-mode') === mode);
+    });
+
     if (el.fontFamilySelect) {
-      var fontVal = ['sans', 'verdana', 'calibri', 'serif'].indexOf(state.theme.fontFamily) !== -1
-        ? state.theme.fontFamily
-        : 'sans';
-      el.fontFamilySelect.value = fontVal;
+      var curFont = String(state.theme.fontFamily || 'sans');
+      var hasOption = Array.prototype.some.call(el.fontFamilySelect.options || [], function (o) {
+        return o.value === curFont;
+      });
+      if (!hasOption && curFont.indexOf('sys:') === 0 && el.systemFontsOptgroup) {
+        var dynOpt = document.createElement('option');
+        dynOpt.value = curFont;
+        dynOpt.textContent = curFont.slice(4);
+        el.systemFontsOptgroup.appendChild(dynOpt);
+        el.systemFontsOptgroup.hidden = false;
+        hasOption = true;
+      }
+      el.fontFamilySelect.value = hasOption ? curFont : 'sans';
     }
-    document.querySelectorAll('[data-weight]').forEach(function (b) {
+    document.querySelectorAll('[data-clear-mode]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      state.theme.clearToBlack = b.getAttribute('data-clear-mode') === 'black';
+      persistState();
+      renderAppearanceControls();
+      renderMonitors();
+      pushThemeToProjector();
+    });
+  });
+
+  document.querySelectorAll('[data-weight]').forEach(function (b) {
       b.classList.toggle('active', b.getAttribute('data-weight') === String(state.theme.fontWeight || '600'));
     });
     document.querySelectorAll('[data-lh]').forEach(function (b) {
@@ -3935,6 +4206,22 @@
     }
   }
 
+  function applyDemoTranslationsUi() {
+    if (!isDemoMode()) return;
+    var msg = t('demo.desktopOnly');
+    [el.openBiblesFolderBtn, el.rescanModulesBtn, el.importModuleBtn].forEach(function (btn) {
+      if (!btn) return;
+      btn.disabled = true;
+      btn.classList.add('is-demo-disabled');
+      btn.title = msg;
+    });
+    if (el.infoModOpenFolderBtn) {
+      el.infoModOpenFolderBtn.disabled = true;
+      el.infoModOpenFolderBtn.classList.add('is-demo-disabled');
+      el.infoModOpenFolderBtn.title = msg;
+    }
+  }
+
   function applyUiLang() {
     var lang = state.uiLang === 'en' ? 'en' : 'uk';
     state.uiLang = lang;
@@ -3954,6 +4241,8 @@
     renderModulesManageList();
     renderHotkeysConfig();
     applyBehaviorControls();
+    applyDemoTranslationsUi();
+    updateBrowserFullscreenBtn();
     setProjectorConnected(state.projectorConnected);
     refreshNativeScreens();
     renderMonitors();
@@ -4127,6 +4416,14 @@
     updateAirControlKeyLabels();
   }
 
+  function formatModBadgeLabel(fmt) {
+    if (fmt === 'mybible-sqlite3') return 'MyBible SQLite3';
+    if (fmt === 'osis-xml') return 'OSIS XML';
+    if (fmt === 'beblia-xml') return 'Beblia XML';
+    if (fmt === 'opensong-xml') return 'OpenSong XML';
+    return 'Zefania XML';
+  }
+
   function formatModFullFormatName(fmt) {
     if (fmt === 'mybible-sqlite3') return 'MyBible SQLite3 (.SQLite3)';
     if (fmt === 'osis-xml') return 'OSIS XML (.xml)';
@@ -4203,6 +4500,10 @@
   }
 
   function triggerDeleteModule(modId) {
+    if (isDemoMode()) {
+      showToast(t('demo.desktopOnly'));
+      return;
+    }
     if (state.modules.length <= 1) {
       showToast(t('toast.keepOneTranslation'));
       return;
@@ -4488,7 +4789,7 @@
             {
               label: t('confirm.deleteBtn'),
               danger: true,
-              disabled: state.modules.length <= 1,
+              disabled: isDemoMode() || state.modules.length <= 1,
               iconHtml: '<svg class="ui-svg" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4.5h11M6 4.5V3h4v1.5M4.5 4.5l.7 8.5h5.6l.7-8.5"/></svg>',
               action: function () { triggerDeleteModule(modId); }
             }
@@ -4564,6 +4865,10 @@
   }
   if (el.infoModOpenFolderBtn) {
     el.infoModOpenFolderBtn.addEventListener('click', function () {
+      if (isDemoMode()) {
+        showToast(t('demo.desktopOnly'));
+        return;
+      }
       Store.openBiblesFolder().catch(function () {});
     });
   }
@@ -4620,14 +4925,6 @@
     });
   }
   document.querySelectorAll('[data-ui-lang]').forEach(function (b) {
-    b.addEventListener('click', function () {
-      state.uiLang = b.getAttribute('data-ui-lang') === 'en' ? 'en' : 'uk';
-      persistState();
-      applyUiLang();
-    });
-  });
-
-  document.querySelectorAll('button[data-ui-lang]').forEach(function (b) {
     b.addEventListener('click', function () {
       state.uiLang = b.getAttribute('data-ui-lang') === 'en' ? 'en' : 'uk';
       persistState();
@@ -4841,6 +5138,7 @@
         projectorAutoOpen: !!state.projectorAutoOpen,
         overlayLayout: state.overlayLayout || 'lower-third',
         overlayLanEnabled: !!state.overlayLanEnabled,
+        overlayLanIp: state.overlayLanIp || '',
         stageScreenMode: state.stageScreenMode || 'auto',
         stageShowNext: state.stageShowNext !== false,
         stageShowClock: state.stageShowClock !== false,
@@ -4901,6 +5199,7 @@
           if (typeof cfg.projectorAutoOpen === 'boolean') state.projectorAutoOpen = cfg.projectorAutoOpen;
           if (cfg.overlayLayout === 'fullscreen' || cfg.overlayLayout === 'lower-third') state.overlayLayout = cfg.overlayLayout;
           if (typeof cfg.overlayLanEnabled === 'boolean') state.overlayLanEnabled = cfg.overlayLanEnabled;
+          if (typeof cfg.overlayLanIp === 'string') state.overlayLanIp = cfg.overlayLanIp;
           if (cfg.stageScreenMode) state.stageScreenMode = cfg.stageScreenMode;
           if (typeof cfg.stageShowNext === 'boolean') state.stageShowNext = cfg.stageShowNext;
           if (typeof cfg.stageShowClock === 'boolean') state.stageShowClock = cfg.stageShowClock;
@@ -4979,6 +5278,31 @@
 
   if (el.testOverlayBtn) {
     el.testOverlayBtn.addEventListener('click', function () {
+      if (isDemoMode()) {
+        if (overlayWindow && !overlayWindow.closed) {
+          overlayWindow.focus();
+          sync.addTargetWindow('overlay', overlayWindow);
+          sync.send({ type: 'BROADCAST_SNAPSHOT', snapshot: buildFullBroadcastSnapshot(), uiLang: state.uiLang });
+          return;
+        }
+        overlayWindow = window.open(
+          getDemoAssetPath('overlay.html?preview=1'),
+          'churchBibleOverlay',
+          'width=1280,height=720,menubar=no,toolbar=no,location=no,status=no'
+        );
+        if (!overlayWindow) {
+          showToast(t('toast.popupBlocked'), 'error');
+          return;
+        }
+        sync.addTargetWindow('overlay', overlayWindow);
+        window.setTimeout(function () {
+          sync.send({ type: 'BROADCAST_SNAPSHOT', snapshot: buildFullBroadcastSnapshot(), uiLang: state.uiLang });
+        }, 350);
+        window.setTimeout(function () {
+          sync.send({ type: 'BROADCAST_SNAPSHOT', snapshot: buildFullBroadcastSnapshot(), uiLang: state.uiLang });
+        }, 900);
+        return;
+      }
       var baseUrl = (el.overlayUrlInput && el.overlayUrlInput.value) || getOverlayUrl();
       var previewUrl = baseUrl + (baseUrl.indexOf('?') === -1 ? '?preview=1' : '&preview=1');
       var api = getNativeApi();
@@ -4994,6 +5318,12 @@
 
   if (el.overlayLanToggle) {
     el.overlayLanToggle.addEventListener('change', function () {
+      if (isDemoMode()) {
+        el.overlayLanToggle.checked = false;
+        state.overlayLanEnabled = false;
+        showToast(t('demo.desktopOnly'));
+        return;
+      }
       var desired = !!el.overlayLanToggle.checked;
       state.overlayLanEnabled = desired;
       persistState();
@@ -5019,6 +5349,14 @@
           renderOverlayControls();
           showToast(t('screen.lanError'), 'error');
         });
+    });
+  }
+
+  if (el.overlayLanIpSelect) {
+    el.overlayLanIpSelect.addEventListener('change', function () {
+      state.overlayLanIp = el.overlayLanIpSelect.value || '';
+      persistState();
+      renderOverlayControls();
     });
   }
 
@@ -5287,7 +5625,10 @@
         if (el.addTrPreviewCard) el.addTrPreviewCard.classList.remove('hidden');
         if (el.addTrFormatBadge) el.addTrFormatBadge.textContent = formatModBadgeLabel(prev.format);
         if (el.addTrStatsText) {
-          el.addTrStatsText.textContent = t('settings.modBooks', { n: prev.booksCount }) + ' • ' + prev.versesCount.toLocaleString() + ' віршів';
+          el.addTrStatsText.textContent = t('addTr.statsSummary', {
+            b: prev.booksCount,
+            v: prev.versesCount.toLocaleString()
+          });
         }
 
         if (el.addTrBatchCounter) {
@@ -5577,21 +5918,37 @@
 
   if (el.importModuleBtn) {
     el.importModuleBtn.addEventListener('click', function () {
+      if (isDemoMode()) {
+        showToast(t('demo.desktopOnly'));
+        return;
+      }
       openAddTranslationsModal('local');
     });
   }
   if (el.openBiblesFolderBtn) {
     el.openBiblesFolderBtn.addEventListener('click', function () {
+      if (isDemoMode()) {
+        showToast(t('demo.desktopOnly'));
+        return;
+      }
       Store.openBiblesFolder().catch(function () {});
     });
   }
   if (el.addTrOpenFolderBtn) {
     el.addTrOpenFolderBtn.addEventListener('click', function () {
+      if (isDemoMode()) {
+        showToast(t('demo.desktopOnly'));
+        return;
+      }
       Store.openBiblesFolder().catch(function () {});
     });
   }
   if (el.rescanModulesBtn) {
     el.rescanModulesBtn.addEventListener('click', function () {
+      if (isDemoMode()) {
+        showToast(t('demo.desktopOnly'));
+        return;
+      }
       var currentOrder = state.modules.map(function (m) { return m.id; });
       pendingReorderPromise
         .then(function () { return Store.rescanModules(currentOrder); })
@@ -5732,7 +6089,7 @@
       });
 
       chain.then(function () {
-        showToast(t('toast.moduleImported', { name: importedCount + ' перекладів' }), 'success');
+        showToast(t('toast.moduleImported', { name: t('addTr.batchImported', { n: importedCount }) }), 'success');
         closeAddTranslationsModal();
       }).catch(function (err) {
         if (el.addTrImportAllBtn) el.addTrImportAllBtn.disabled = false;
@@ -5927,6 +6284,58 @@
   el.uploadBgInput.addEventListener('change', function () {
     var file = el.uploadBgInput.files && el.uploadBgInput.files[0];
     if (!file) return;
+    var fnameLower = String(file.name || '').toLowerCase();
+    var isVideo = (file.type && file.type.indexOf('video/') === 0) ||
+      fnameLower.endsWith('.mp4') || fnameLower.endsWith('.webm');
+    var isImage = (file.type && file.type.indexOf('image/') === 0) ||
+      /\.(png|jpe?g|webp|gif|bmp)$/i.test(fnameLower);
+
+    if (isVideo) {
+      if (isDemoMode()) {
+        showToast(t('demo.desktopOnly'));
+        el.uploadBgInput.value = '';
+        return;
+      }
+      if (!fnameLower.endsWith('.mp4') && !fnameLower.endsWith('.webm')) {
+        showToast(t('toast.bgUnsupported'), 'error');
+        el.uploadBgInput.value = '';
+        return;
+      }
+      if (file.size > 200 * 1024 * 1024) {
+        showToast(t('toast.bgVideoTooLarge'), 'error');
+        el.uploadBgInput.value = '';
+        return;
+      }
+      Store.saveBackgroundVideo(file)
+        .then(function (saved) {
+          if (state.theme.bgImageId) {
+            Store.removeBackgroundImage(state.theme.bgImageId);
+          }
+          state.theme.bgImageId = null;
+          state.theme.bgImageDataUrl = null;
+          state.theme.bgVideoId = saved.id;
+          state.theme.bgVideoUrl = saved.url;
+          state.theme.bgVideoName = saved.name || file.name;
+          state.bgFileName = saved.name || file.name;
+          persistState();
+          renderAppearanceControls();
+          renderMonitors();
+          pushThemeToProjector();
+          showToast(t('toast.bgVideoApplied'), 'success');
+        })
+        .catch(function (err) {
+          showToast((err && err.message) || t('toast.bgLoadError'), 'error');
+        });
+      el.uploadBgInput.value = '';
+      return;
+    }
+
+    if (!isImage) {
+      showToast(t('toast.bgUnsupported'), 'error');
+      el.uploadBgInput.value = '';
+      return;
+    }
+
     var reader = new FileReader();
     reader.onerror = function () {
       showToast(t('toast.bgLoadError'), 'error');
@@ -5938,6 +6347,12 @@
           return Store.saveBackgroundImage(finalDataUrl, file.name);
         })
         .then(function (saved) {
+          if (state.theme.bgVideoUrl) {
+            Store.removeBackgroundVideo();
+          }
+          state.theme.bgVideoId = null;
+          state.theme.bgVideoUrl = null;
+          state.theme.bgVideoName = '';
           state.theme.bgImageId = saved.id;
           state.theme.bgImageDataUrl = saved.dataUrl;
           state.bgFileName = file.name;
@@ -5959,8 +6374,14 @@
     if (state.theme.bgImageId) {
       Store.removeBackgroundImage(state.theme.bgImageId);
     }
+    if (state.theme.bgVideoUrl) {
+      Store.removeBackgroundVideo();
+    }
     state.theme.bgImageId = null;
     state.theme.bgImageDataUrl = null;
+    state.theme.bgVideoId = null;
+    state.theme.bgVideoUrl = null;
+    state.theme.bgVideoName = '';
     state.bgFileName = '';
     persistState();
     renderAppearanceControls();
@@ -6064,6 +6485,16 @@
     });
   }
 
+  document.querySelectorAll('[data-clear-mode]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      state.theme.clearToBlack = b.getAttribute('data-clear-mode') === 'black';
+      persistState();
+      renderAppearanceControls();
+      renderMonitors();
+      pushThemeToProjector();
+    });
+  });
+
   document.querySelectorAll('[data-weight]').forEach(function (b) {
     b.addEventListener('click', function () {
       state.theme.fontWeight = b.getAttribute('data-weight');
@@ -6144,7 +6575,7 @@
   });
 
   var APPEARANCE_SECTION_KEYS = {
-    bg: ['presetId', 'bgColor', 'bgGradient', 'textColor', 'refColor', 'accentColor', 'dimOpacity'],
+    bg: ['presetId', 'bgColor', 'bgGradient', 'textColor', 'refColor', 'accentColor', 'dimOpacity', 'clearToBlack'],
     text: ['fontFamily', 'maxFontSize', 'fontWeight', 'textAlign', 'lineHeight', 'paddingPct'],
     ref: ['refAlign', 'refVPos', 'refSize', 'showTranslation'],
     dual: ['dualLayout', 'secondaryStyle', 'dualRefMode', 'showDualTranslation', 'dualTrScale', 'showDualDivider', 'secondaryScale']
@@ -6159,8 +6590,14 @@
         if (state.theme.bgImageId) {
           Store.removeBackgroundImage(state.theme.bgImageId);
         }
+        if (state.theme.bgVideoUrl) {
+          Store.removeBackgroundVideo();
+        }
         state.theme.bgImageId = null;
         state.theme.bgImageDataUrl = null;
+        state.theme.bgVideoId = null;
+        state.theme.bgVideoUrl = null;
+        state.theme.bgVideoName = '';
         state.bgFileName = '';
       }
       keys.forEach(function (k) {
@@ -6527,6 +6964,7 @@
     if (typeof saved.projectorAutoOpen === 'boolean') state.projectorAutoOpen = saved.projectorAutoOpen;
     if (saved.overlayLayout === 'fullscreen' || saved.overlayLayout === 'lower-third') state.overlayLayout = saved.overlayLayout;
     if (typeof saved.overlayLanEnabled === 'boolean') state.overlayLanEnabled = saved.overlayLanEnabled;
+    if (typeof saved.overlayLanIp === 'string') state.overlayLanIp = saved.overlayLanIp;
     if (saved.stageScreenMode) state.stageScreenMode = saved.stageScreenMode;
     if (typeof saved.stageShowNext === 'boolean') state.stageShowNext = saved.stageShowNext;
     if (typeof saved.stageShowClock === 'boolean') state.stageShowClock = saved.stageShowClock;
@@ -6601,16 +7039,37 @@
           }
         }
 
-        // Restore saved background image if present
-        if (state.theme.bgImageId) {
-          Store.loadBackgroundImage(state.theme.bgImageId).then(function (bg) {
-            if (bg && bg.dataUrl) {
-              state.theme.bgImageDataUrl = bg.dataUrl;
-              state.bgFileName = bg.name || 'Збережене зображення';
-              renderAppearanceControls();
-              renderMonitors();
-              pushThemeToProjector();
-            }
+        // Restore saved background image or video if present
+        Store.loadBackgroundImage(state.theme.bgImageId || null).then(function (bg) {
+          var changed = false;
+          if (bg && bg.video && bg.video.url) {
+            state.theme.bgVideoId = bg.video.id || 'current';
+            state.theme.bgVideoUrl = bg.video.url;
+            state.theme.bgVideoName = bg.video.name || t('app.savedImage');
+            state.bgFileName = state.theme.bgVideoName;
+            changed = true;
+          } else if (bg && bg.dataUrl) {
+            state.theme.bgImageId = bg.id || state.theme.bgImageId || 'current';
+            state.theme.bgImageDataUrl = bg.dataUrl;
+            state.bgFileName = bg.name || t('app.savedImage');
+            changed = true;
+          }
+          if (changed) {
+            renderAppearanceControls();
+            renderMonitors();
+            pushThemeToProjector();
+          }
+        });
+
+        // Populate installed OS system fonts in dropdown
+        if (el.systemFontsOptgroup && typeof Store.fetchSystemFonts === 'function') {
+          Store.fetchSystemFonts().then(function (fonts) {
+            if (!Array.isArray(fonts) || fonts.length === 0) return;
+            el.systemFontsOptgroup.innerHTML = fonts.map(function (fam) {
+              return '<option value="sys:' + escapeHtml(fam) + '">' + escapeHtml(fam) + '</option>';
+            }).join('');
+            el.systemFontsOptgroup.hidden = false;
+            renderAppearanceControls();
           });
         }
 

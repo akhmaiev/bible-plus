@@ -214,6 +214,44 @@
     return [];
   }
 
+  function getEffectiveBooksMeta(booksMeta, activeModule) {
+    var base = getBooksMetaList(booksMeta);
+    if (!activeModule || !Array.isArray(activeModule.books)) return base;
+    var existing = Object.create(null);
+    for (var i = 0; i < base.length; i++) {
+      existing[String(base[i].id).toUpperCase()] = true;
+    }
+    var dcList = (global && global.BibleApp && Array.isArray(global.BibleApp.DEUTEROCANON_META))
+      ? global.BibleApp.DEUTEROCANON_META
+      : [];
+    var dcMap = Object.create(null);
+    for (var d = 0; d < dcList.length; d++) {
+      dcMap[String(dcList[d].id).toUpperCase()] = dcList[d];
+    }
+    var extras = [];
+    for (var bi = 0; bi < activeModule.books.length; bi++) {
+      var b = activeModule.books[bi];
+      if (!b || !b.id) continue;
+      var bid = String(b.id).toUpperCase();
+      if (existing[bid]) continue;
+      existing[bid] = true;
+      var dcMeta = dcMap[bid];
+      if (dcMeta) {
+        extras.push(dcMeta);
+      } else {
+        extras.push({
+          id: b.id,
+          order: 100 + bi,
+          name: b.name || b.id,
+          shortName: String(b.name || b.id).slice(0, 8),
+          testament: 'DC',
+          aliases: [String(b.name || '').toLowerCase()]
+        });
+      }
+    }
+    return extras.length > 0 ? base.concat(extras) : base;
+  }
+
   function matchBook(bookToken, booksMeta) {
     var list = getBooksMetaList(booksMeta);
     var norm = normalizeBookKey(bookToken);
@@ -600,6 +638,7 @@
     if (!trimmed) {
       return { type: 'reference', items: [], layoutFixed: false, transliterated: false, correctedQuery: '' };
     }
+    var effectiveMeta = getEffectiveBooksMeta(booksMeta, activeModule);
 
     var cleaned = trimmed.replace(/^[«»""']+|[«»""']+$/g, '').replace(/[–—]/g, '-').trim();
     var normalized = normalizeOrdinalPrefix(cleaned);
@@ -632,7 +671,7 @@
         verseEnd = tmpV;
       }
 
-      var bookMatches = suggestBooks(bookPart, booksMeta, 5);
+      var bookMatches = suggestBooks(bookPart, effectiveMeta, 5);
       if (bookMatches.length === 0) {
         return { type: 'reference', items: [], layoutFixed: false, transliterated: false, correctedQuery: trimmed };
       }
@@ -717,7 +756,7 @@
     }
 
     // Book-only / partial input
-    var suggestions = suggestBooks(cleaned, booksMeta, maxSuggestions || 8);
+    var suggestions = suggestBooks(cleaned, effectiveMeta, maxSuggestions || 8);
     var bookItems = suggestions.map(function (sm) {
       var modBook = findBookInModule(activeModule, sm.book.id);
       var chNums = getModuleChapterNumbers(activeModule, sm.book.id);
@@ -1307,7 +1346,7 @@
     }
 
     // 1. Try reference parsing first (includes EN->UK layout fix)
-    var ref = parseReference(trimmed, booksMeta);
+    var ref = parseReference(trimmed, getEffectiveBooksMeta(booksMeta, activeModule));
     if (ref) {
       var resolved = resolveReferenceVerses(ref, activeModule);
       var bookName = resolved.bookName || (ref.book ? ref.book.name : ref.bookId);

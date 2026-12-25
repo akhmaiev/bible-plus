@@ -36,6 +36,51 @@ CANONICAL_BOOK_IDS: list[str] = [
 
 CANONICAL_BOOK_INDEX: dict[str, int] = {bid: idx + 1 for idx, bid in enumerate(CANONICAL_BOOK_IDS)}
 
+DEUTEROCANON_BOOK_IDS: list[str] = [
+    "TOB", "JDT", "ESG", "WIS", "SIR", "BAR", "LJE",
+    "1MA", "2MA", "3MA", "1ES", "2ES", "MAN", "DAG",
+]
+
+DEUTEROCANON_BOOK_INDEX: dict[str, int] = {
+    bid: 67 + idx for idx, bid in enumerate(DEUTEROCANON_BOOK_IDS)
+}
+
+MYBIBLE_EXTRA_BOOK_MAP: dict[int, str] = {
+    165: "2ES",
+    170: "TOB",
+    180: "JDT",
+    192: "ESG",
+    270: "WIS",
+    280: "SIR",
+    315: "LJE",
+    320: "BAR",
+    462: "1MA",
+    464: "2MA",
+    466: "3MA",
+    468: "1ES",
+    790: "MAN",
+}
+
+OSIS_EXTRA_BOOK_MAP: dict[str, str] = {
+    "Tob": "TOB",
+    "Jdt": "JDT",
+    "Wis": "WIS",
+    "Sir": "SIR",
+    "Bar": "BAR",
+    "EpJer": "LJE",
+    "1Macc": "1MA",
+    "2Macc": "2MA",
+    "3Macc": "3MA",
+    "1Esd": "1ES",
+    "2Esd": "2ES",
+    "PrMan": "MAN",
+    "AddEsth": "ESG",
+    "AddDan": "DAG",
+    "Sus": "DAG",
+    "Bel": "DAG",
+    "PrAzar": "DAG",
+}
+
 MYBIBLE_BOOK_MAP: dict[int, str] = {
     10: "GEN", 20: "EXO", 30: "LEV", 40: "NUM", 50: "DEU",
     60: "JOS", 70: "JDG", 80: "RUT", 90: "1SA", 100: "2SA",
@@ -280,9 +325,67 @@ def pick_sample_verse(books: list[dict[str, Any]]) -> dict[str, str]:
     return {"reference": "", "text": ""}
 
 
+def _resolve_extra_book_id(bname: str, fallback_num: int, existing_ids: set[str]) -> str:
+    low = re.sub(r"\(неканон\.?\)", "", str(bname or ""), flags=re.IGNORECASE).strip().lower()
+    if any(k in low for k in ("товит", "товіт", "tobit", "tob")):
+        cand = "TOB"
+    elif any(k in low for k in ("юдит", "иудиф", "judith", "jdt")):
+        cand = "JDT"
+    elif any(k in low for k in ("сирах", "сірах", "sirach", "ecclesiasticus", "sir")):
+        cand = "SIR"
+    elif any(k in low for k in ("премудр", "мудр", "wisdom", "wis")):
+        cand = "WIS"
+    elif any(k in low for k in ("лист єрем", "послание иерем", "л. єрем", "letter of jer", "epjer", "lje")):
+        cand = "LJE"
+    elif any(k in low for k in ("варух", "baruch", "bar")):
+        cand = "BAR"
+    elif any(k in low for k in ("мак", "macc")):
+        if re.search(r"\b(iii|3|3-я|трет)", low):
+            cand = "3MA"
+        elif re.search(r"\b(ii|2|2-я|друг|втор)", low):
+            cand = "2MA"
+        else:
+            cand = "1MA"
+    elif any(k in low for k in ("ездр", "ездр", "esdras", "esd")):
+        if re.search(r"\b(iii|3|3-я|трет)", low):
+            cand = "2ES"
+        elif re.search(r"\b(ii|2|2-я|друг|втор)", low):
+            cand = "1ES"
+        else:
+            cand = "1ES"
+    elif any(k in low for k in ("манасі", "манасс", "manasseh", "prman")):
+        cand = "MAN"
+    elif any(k in low for k in ("додатк", "additions to esther", "addesth")):
+        cand = "ESG"
+    elif any(k in low for k in ("сусан", "susanna", "вел", "bel", "азар", "azar", "adddan")):
+        cand = "DAG"
+    else:
+        cand = f"DC{fallback_num}"
+
+    if cand not in existing_ids:
+        return cand
+    suffix = 2
+    while f"{cand}_{suffix}" in existing_ids:
+        suffix += 1
+    return f"{cand}_{suffix}"
+
+
 def _normalize_books_order(books_dict: dict[str, dict[str, Any]]) -> list[dict[str, Any]]:
     ordered = list(books_dict.values())
-    ordered.sort(key=lambda b: CANONICAL_BOOK_INDEX.get(b["id"], 999))
+
+    def _sort_key(b: dict[str, Any]) -> tuple[int, str]:
+        bid = str(b.get("id") or "")
+        if bid in CANONICAL_BOOK_INDEX:
+            return (CANONICAL_BOOK_INDEX[bid], bid)
+        base_bid = bid.split("_", 1)[0]
+        if base_bid in DEUTEROCANON_BOOK_INDEX:
+            return (DEUTEROCANON_BOOK_INDEX[base_bid], bid)
+        m = re.match(r"^DC(\d+)", bid)
+        if m:
+            return (100 + int(m.group(1)), bid)
+        return (999, bid)
+
+    ordered.sort(key=_sort_key)
     return ordered
 
 
@@ -312,6 +415,7 @@ def _parse_mybible_sqlite(path: Path, strip_markup: bool = True, canonical_only:
         sample_texts: list[str] = []
         verses_count = 0
 
+        extra_id_by_num: dict[int, str] = {}
         for bnum_raw, ch_raw, v_raw, text_raw in con.execute(
             "SELECT book_number, chapter, verse, text FROM verses ORDER BY book_number, chapter, verse"
         ):
@@ -320,8 +424,20 @@ def _parse_mybible_sqlite(path: Path, strip_markup: bool = True, canonical_only:
             bnum = int(bnum_raw)
             bid = MYBIBLE_BOOK_MAP.get(bnum)
             if not bid:
-                skipped_book_nums.add(bnum)
-                continue
+                if canonical_only:
+                    skipped_book_nums.add(bnum)
+                    continue
+                if bnum not in extra_id_by_num:
+                    mapped_extra = MYBIBLE_EXTRA_BOOK_MAP.get(bnum)
+                    if mapped_extra and mapped_extra not in books_map:
+                        extra_id_by_num[bnum] = mapped_extra
+                    else:
+                        extra_id_by_num[bnum] = _resolve_extra_book_id(
+                            book_names.get(bnum, ""),
+                            bnum,
+                            set(books_map.keys()),
+                        )
+                bid = extra_id_by_num[bnum]
             cleaned = clean_verse_text(text_raw or "", strip_markup=strip_markup)
             if not cleaned:
                 continue
@@ -412,11 +528,16 @@ def _parse_zefania_xml(root: ET.Element, path: Path, strip_markup: bool = True, 
         if not bnum_str.isdigit():
             continue
         bnum = int(bnum_str)
-        if not (1 <= bnum <= 66):
-            skipped_books += 1
-            continue
-        bid = CANONICAL_BOOK_IDS[bnum - 1]
-        bname = (b_el.attrib.get("bname") or b_el.attrib.get("bsname") or ENGLISH_BOOK_NAMES[bid]).strip()
+        raw_bname = (b_el.attrib.get("bname") or b_el.attrib.get("bsname") or "").strip()
+        if 1 <= bnum <= 66:
+            bid = CANONICAL_BOOK_IDS[bnum - 1]
+            bname = raw_bname or ENGLISH_BOOK_NAMES[bid]
+        else:
+            if canonical_only:
+                skipped_books += 1
+                continue
+            bid = _resolve_extra_book_id(raw_bname, bnum, set(books_map.keys()))
+            bname = raw_bname or bid
         chapters: dict[str, dict[str, str]] = {}
 
         for c_el in b_el.findall("CHAPTER"):
@@ -490,8 +611,10 @@ def _parse_beblia_or_opensong_xml(root: ET.Element, path: Path, strip_markup: bo
             bname = (b_el.attrib.get("n") or "").strip()
             bid = _resolve_opensong_book_id(bname, idx)
             if not bid:
-                skipped_books += 1
-                continue
+                if canonical_only:
+                    skipped_books += 1
+                    continue
+                bid = _resolve_extra_book_id(bname, idx, set(books_map.keys()))
             chapters: dict[str, dict[str, str]] = {}
             for c_el in b_el.findall("c"):
                 cnum = (c_el.attrib.get("n") or "").strip()
@@ -516,11 +639,16 @@ def _parse_beblia_or_opensong_xml(root: ET.Element, path: Path, strip_markup: bo
             if not bnum_str.isdigit():
                 continue
             bnum = int(bnum_str)
-            if not (1 <= bnum <= 66):
-                skipped_books += 1
-                continue
-            bid = CANONICAL_BOOK_IDS[bnum - 1]
-            bname = (b_el.attrib.get("name") or ENGLISH_BOOK_NAMES[bid]).strip()
+            raw_bname = (b_el.attrib.get("name") or "").strip()
+            if 1 <= bnum <= 66:
+                bid = CANONICAL_BOOK_IDS[bnum - 1]
+                bname = raw_bname or ENGLISH_BOOK_NAMES[bid]
+            else:
+                if canonical_only:
+                    skipped_books += 1
+                    continue
+                bid = _resolve_extra_book_id(raw_bname, bnum, set(books_map.keys()))
+                bname = raw_bname or bid
             chapters = {}
             for c_el in b_el.findall("chapter"):
                 cnum = (c_el.attrib.get("number") or "").strip()
@@ -560,12 +688,14 @@ def _parse_beblia_or_opensong_xml(root: ET.Element, path: Path, strip_markup: bo
     }
 
 
-def _parse_osis_ref(osis_id: str) -> tuple[str, int, int] | None:
+def _parse_osis_ref(osis_id: str, include_extra: bool = False) -> tuple[str, int, int] | None:
     first = (osis_id or "").split()[0]
     parts = first.split(".")
     if len(parts) < 3:
         return None
     bid = OSIS_BOOK_MAP.get(parts[0])
+    if not bid and include_extra:
+        bid = OSIS_EXTRA_BOOK_MAP.get(parts[0])
     if not bid:
         return None
     if not (parts[1].isdigit() and parts[2].isdigit()):
@@ -593,7 +723,7 @@ def _parse_osis_xml(root: ET.Element, path: Path, strip_markup: bool = True, can
     for el in root.iter():
         if _strip_ns(el.tag).lower() == "div" and el.attrib.get("type") == "book":
             osis_book = el.attrib.get("osisID", "")
-            bid = OSIS_BOOK_MAP.get(osis_book)
+            bid = OSIS_BOOK_MAP.get(osis_book) or (None if canonical_only else OSIS_EXTRA_BOOK_MAP.get(osis_book))
             if bid:
                 for child in el:
                     if _strip_ns(child.tag).lower() == "title" and child.text:
@@ -634,7 +764,7 @@ def _parse_osis_xml(root: ET.Element, path: Path, strip_markup: bool = True, can
                 active_buf = []
             elif eid:
                 if active_sid:
-                    parsed = _parse_osis_ref(active_sid)
+                    parsed = _parse_osis_ref(active_sid, include_extra=not canonical_only)
                     if parsed:
                         _add_verse(parsed[0], parsed[1], parsed[2], "".join(active_buf))
                     else:
@@ -642,7 +772,7 @@ def _parse_osis_xml(root: ET.Element, path: Path, strip_markup: bool = True, can
                 active_sid = None
                 active_buf = []
             elif osis_id:
-                parsed = _parse_osis_ref(osis_id)
+                parsed = _parse_osis_ref(osis_id, include_extra=not canonical_only)
                 if parsed:
                     _add_verse(parsed[0], parsed[1], parsed[2], _extract_xml_verse_text(node, strip_markup=strip_markup))
                 else:
@@ -1523,7 +1653,14 @@ class OnlineCatalog:
         if not tid:
             raise ValueError("Не вказано ID перекладу.")
         job_id = uuid.uuid4().hex[:12]
+        now = time.time()
         with self._lock:
+            stale = [
+                jid for jid, j in self._jobs.items()
+                if j.get("status") in ("done", "error") and (now - float(j.get("createdAt", now))) > 3600
+            ]
+            for jid in stale:
+                self._jobs.pop(jid, None)
             self._jobs[job_id] = {
                 "jobId": job_id,
                 "translationId": tid,
@@ -1532,6 +1669,7 @@ class OnlineCatalog:
                 "detail": "Підготовка завантаження…",
                 "module": None,
                 "error": "",
+                "createdAt": now,
             }
         threading.Thread(target=self._run_install_job, args=(job_id, tid), daemon=True).start()
         return job_id

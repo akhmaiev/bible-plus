@@ -216,6 +216,8 @@ class TestAppServerSecurity(unittest.TestCase):
         self.assertEqual(status, 200)
         info = json.loads(body)
         self.assertTrue(info["lanEnabled"], f"Failed to start LAN server: {info}")
+        self.assertIsInstance(info.get("lanIps"), list)
+        self.assertGreaterEqual(len(info["lanIps"]), 1)
         lan_port = int(info["lanPort"])
         self.assertGreater(lan_port, 0)
         self.assertTrue(info["lanUrl"].endswith(f":{lan_port}/overlay.html"))
@@ -232,11 +234,15 @@ class TestAppServerSecurity(unittest.TestCase):
             finally:
                 conn.close()
 
-        for allowed in ("/overlay.html", "/css/overlay.css", "/css/projector.css", "/js/overlay.js", "/stage.html", "/css/stage.css", "/js/stage.js", "/js/i18n.js", "/api/live"):
+        for allowed in (
+            "/overlay.html", "/css/fonts.css", "/css/overlay.css", "/css/projector.css", "/js/overlay.js",
+            "/stage.html", "/css/stage.css", "/js/stage.js", "/js/syncChannel.js",
+            "/js/slideRenderer.js", "/js/i18n.js", "/fonts/inter-cyrillic.woff2", "/api/live",
+        ):
             st, _ = lan_req("GET", allowed)
             self.assertEqual(st, 200, f"Expected 200 on LAN for {allowed}, got {st}")
 
-        for blocked in ("/", "/index.html", "/projector.html", "/js/operator.js", "/api/modules", "/api/state"):
+        for blocked in ("/", "/index.html", "/projector.html", "/js/operator.js", "/api/modules", "/api/state", "/api/background"):
             st, _ = lan_req("GET", blocked)
             self.assertEqual(st, 404, f"Expected 404 on LAN for {blocked}, got {st}")
 
@@ -252,6 +258,123 @@ class TestAppServerSecurity(unittest.TestCase):
         )
         self.assertEqual(status, 200)
         self.assertFalse(json.loads(body)["lanEnabled"])
+
+    def test_background_endpoint_lifecycle_and_origin_enforcement(self):
+        import json
+
+        status, body = self._request("GET", "/api/background")
+        self.assertEqual(status, 200)
+        self.assertEqual(json.loads(body), {"exists": False})
+
+        status, _ = self._request(
+            "POST",
+            "/api/background",
+            headers={"Origin": "http://evil.example", "Content-Type": "application/json"},
+            body=b'{"id":"x","name":"bg.png","dataUrl":"data:image/png;base64,AA=="}',
+        )
+        self.assertEqual(status, 403)
+
+        bad_raw = json.dumps({"id": "x", "name": "bad.txt", "dataUrl": "text/plain;abc"}).encode("utf-8")
+        status, _ = self._request(
+            "POST",
+            "/api/background",
+            headers={"Origin": self.base_url, "Content-Type": "application/json", "Content-Length": str(len(bad_raw))},
+            body=bad_raw,
+        )
+        self.assertEqual(status, 400)
+
+        payload = {"id": "bg-123", "name": "worship.png", "dataUrl": "data:image/png;base64,iVBORw0KGgo="}
+        raw = json.dumps(payload).encode("utf-8")
+        status, body = self._request(
+            "POST",
+            "/api/background",
+            headers={"Origin": self.base_url, "Content-Type": "application/json", "Content-Length": str(len(raw))},
+            body=raw,
+        )
+        self.assertEqual(status, 200)
+        self.assertTrue(json.loads(body)["ok"])
+
+        status, body = self._request("GET", "/api/background")
+        self.assertEqual(status, 200)
+        got = json.loads(body)
+        self.assertTrue(got["exists"])
+        self.assertEqual(got["id"], "bg-123")
+        self.assertEqual(got["name"], "worship.png")
+        self.assertEqual(got["dataUrl"], payload["dataUrl"])
+
+        status, body = self._request(
+            "DELETE",
+            "/api/background",
+            headers={"Origin": self.base_url},
+        )
+        self.assertEqual(status, 200)
+        self.assertTrue(json.loads(body)["ok"])
+
+        status, body = self._request("GET", "/api/background")
+        self.assertEqual(status, 200)
+        self.assertEqual(json.loads(body), {"exists": False})
+
+    def test_video_background_range_streaming_and_system_fonts(self):
+        import json
+
+        status, body = self._request("GET", "/api/system-fonts")
+        self.assertEqual(status, 200)
+        self.assertIsInstance(json.loads(body).get("fonts"), list)
+
+        status, _ = self._request(
+            "POST",
+            "/api/background/video",
+            headers={"Origin": "http://evil.example", "X-Filename": "loop.mp4", "Content-Length": "4"},
+            body=b"1234",
+        )
+        self.assertEqual(status, 403)
+
+        status, _ = self._request(
+            "POST",
+            "/api/background/video",
+            headers={"Origin": self.base_url, "X-Filename": "loop.avi", "Content-Length": "4"},
+            body=b"1234",
+        )
+        self.assertEqual(status, 400)
+
+        fake_mp4 = b"0123456789ABCDEF"
+        status, body = self._request(
+            "POST",
+            "/api/background/video",
+            headers={
+                "Origin": self.base_url,
+                "X-Filename": "worship%20loop.mp4",
+                "Content-Type": "video/mp4",
+                "Content-Length": str(len(fake_mp4)),
+            },
+            body=fake_mp4,
+        )
+        self.assertEqual(status, 200)
+        meta = json.loads(body)
+        self.assertTrue(meta["ok"])
+        self.assertEqual(meta["name"], "worship loop.mp4")
+
+        status, body = self._request("GET", "/api/background")
+        self.assertEqual(status, 200)
+        bg_info = json.loads(body)
+        self.assertIn("video", bg_info)
+        self.assertEqual(bg_info["video"]["mime"], "video/mp4")
+
+        conn = http.client.HTTPConnection(self.host, self.port, timeout=5)
+        try:
+            conn.request("GET", "/api/background/video", headers={"Range": "bytes=2-5"})
+            resp = conn.getresponse()
+            chunk = resp.read()
+            self.assertEqual(resp.status, 206)
+            self.assertEqual(resp.getheader("Content-Range"), f"bytes 2-5/{len(fake_mp4)}")
+            self.assertEqual(chunk, b"2345")
+        finally:
+            conn.close()
+
+        status, _ = self._request("DELETE", "/api/background/video", headers={"Origin": self.base_url})
+        self.assertEqual(status, 200)
+        status, _ = self._request("GET", "/api/background/video")
+        self.assertEqual(status, 404)
 
 
 if __name__ == "__main__":

@@ -102,9 +102,29 @@
     { id: 'REV', order: 66, name: 'Об’явлення', shortName: 'Об', nameRu: 'Откровение', shortRu: 'Откр', nameEn: 'Revelation', shortEn: 'Rev', group: 'revelation', testament: 'NT', aliases: ['об', 'обяв', 'обявл', 'обявлення', 'об’явлення', 'одкр', 'одкровення', 'апок', 'апокаліпсис', 'апокалипсис', 'откр', 'откров', 'откровение', 'откровения', 'rev', 'revelation'] }
   ];
 
+  var DEUTEROCANON_META = [
+    { id: 'TOB', order: 67, name: 'Товита', shortName: 'Тов', nameRu: 'Товит', shortRu: 'Тов', nameEn: 'Tobit', shortEn: 'Tob', group: 'history', testament: 'DC', aliases: ['тов', 'товит', 'товіт', 'товита', 'тобіт', 'tob', 'tobit'] },
+    { id: 'JDT', order: 68, name: 'Юдити', shortName: 'Юдит', nameRu: 'Иудифь', shortRu: 'Иуд', nameEn: 'Judith', shortEn: 'Jdt', group: 'history', testament: 'DC', aliases: ['юдит', 'юдити', 'юдита', 'иудифь', 'иудифи', 'jdt', 'judith'] },
+    { id: 'ESG', order: 69, name: 'Додатки до Естер', shortName: 'Ест+', nameRu: 'Дополнения к Есфири', shortRu: 'Есф+', nameEn: 'Additions to Esther', shortEn: 'AddEsth', group: 'history', testament: 'DC', aliases: ['esg', 'addesth', 'додатки до естер'] },
+    { id: 'WIS', order: 70, name: 'Мудрости Соломона', shortName: 'Мудр', nameRu: 'Премудрости Соломона', shortRu: 'Прем', nameEn: 'Wisdom of Solomon', shortEn: 'Wis', group: 'poetry', testament: 'DC', aliases: ['мудр', 'мудрости', 'мудрості', 'мудрость', 'прем', 'премудрости', 'премудрость', 'wis', 'wisdom'] },
+    { id: 'SIR', order: 71, name: 'Сираха', shortName: 'Сир', nameRu: 'Сирах', shortRu: 'Сир', nameEn: 'Sirach', shortEn: 'Sir', group: 'poetry', testament: 'DC', aliases: ['сир', 'сирах', 'сираха', 'сірах', 'ісус син сираха', 'sir', 'sirach', 'ecclesiasticus'] },
+    { id: 'BAR', order: 72, name: 'Варуха', shortName: 'Вар', nameRu: 'Варух', shortRu: 'Вар', nameEn: 'Baruch', shortEn: 'Bar', group: 'major_prophets', testament: 'DC', aliases: ['вар', 'варух', 'варуха', 'bar', 'baruch'] },
+    { id: 'LJE', order: 73, name: 'Лист Єремії', shortName: 'Л.Єр', nameRu: 'Послание Иеремии', shortRu: 'Посл.Иер', nameEn: 'Letter of Jeremiah', shortEn: 'EpJer', group: 'major_prophets', testament: 'DC', aliases: ['лєр', 'лист єремії', 'послание иеремии', 'lje', 'epjer'] },
+    { id: '1MA', order: 74, name: '1 Макавеїв', shortName: '1 Мак', nameRu: '1 Маккавейская', shortRu: '1 Мак', nameEn: '1 Maccabees', shortEn: '1 Macc', group: 'history', testament: 'DC', aliases: ['1мак', '1 мак', '1 макавеїв', '1 маккавеїв', '1 маккавейская', '1ma', '1 macc', '1macc', '1 maccabees'] },
+    { id: '2MA', order: 75, name: '2 Макавеїв', shortName: '2 Мак', nameRu: '2 Маккавейская', shortRu: '2 Мак', nameEn: '2 Maccabees', shortEn: '2 Macc', group: 'history', testament: 'DC', aliases: ['2мак', '2 мак', '2 макавеїв', '2 маккавеїв', '2 маккавейская', '2ma', '2 macc', '2macc', '2 maccabees'] },
+    { id: '3MA', order: 76, name: '3 Макавеїв', shortName: '3 Мак', nameRu: '3 Маккавейская', shortRu: '3 Мак', nameEn: '3 Maccabees', shortEn: '3 Macc', group: 'history', testament: 'DC', aliases: ['3мак', '3 мак', '3 макавеїв', '3 маккавеїв', '3 маккавейская', '3ma', '3 macc', '3macc', '3 maccabees'] },
+    { id: '1ES', order: 77, name: '2 Ездри', shortName: '2 Езд', nameRu: '2 Ездры', shortRu: '2 Езд', nameEn: '1 Esdras', shortEn: '1 Esd', group: 'history', testament: 'DC', aliases: ['2езд', '2 езд', '2 ездри', '2 ездры', '1es', '1 esd', '1esd', '1 esdras'] },
+    { id: '2ES', order: 78, name: '3 Ездри', shortName: '3 Езд', nameRu: '3 Ездры', shortRu: '3 Езд', nameEn: '2 Esdras', shortEn: '2 Esd', group: 'history', testament: 'DC', aliases: ['3езд', '3 езд', '3 ездри', '3 ездры', '2es', '2 esd', '2esd', '2 esdras'] },
+    { id: 'MAN', order: 79, name: 'Молитва Манасії', shortName: 'Ман', nameRu: 'Молитва Манассии', shortRu: 'Ман', nameEn: 'Prayer of Manasseh', shortEn: 'PrMan', group: 'poetry', testament: 'DC', aliases: ['ман', 'манасії', 'молитва манасії', 'молитва манассии', 'man', 'prman'] },
+    { id: 'DAG', order: 80, name: 'Додатки до Даниїла', shortName: 'Дан+', nameRu: 'Дополнения к Даниилу', shortRu: 'Дан+', nameEn: 'Additions to Daniel', shortEn: 'AddDan', group: 'major_prophets', testament: 'DC', aliases: ['dag', 'adddan', 'додатки до даниїла'] }
+  ];
+
   var BOOKS_BY_ID = {};
   for (var i = 0; i < BOOKS_META.length; i++) {
     BOOKS_BY_ID[BOOKS_META[i].id] = BOOKS_META[i];
+  }
+  for (var j = 0; j < DEUTEROCANON_META.length; j++) {
+    BOOKS_BY_ID[DEUTEROCANON_META[j].id] = DEUTEROCANON_META[j];
   }
 
   function getBookById(id) {
@@ -135,6 +155,7 @@
   var api = {
     BOOK_GROUPS: BOOK_GROUPS,
     BOOKS_META: BOOKS_META,
+    DEUTEROCANON_META: DEUTEROCANON_META,
     BOOKS_BY_ID: BOOKS_BY_ID,
     getBookById: getBookById,
     getCanonicalBookNames: getCanonicalBookNames
@@ -148,6 +169,7 @@
     global.BibleApp = global.BibleApp || {};
     global.BibleApp.BOOK_GROUPS = BOOK_GROUPS;
     global.BibleApp.BOOKS_META = BOOKS_META;
+    global.BibleApp.DEUTEROCANON_META = DEUTEROCANON_META;
     global.BibleApp.BOOKS_BY_ID = BOOKS_BY_ID;
     global.BibleApp.getBookById = getBookById;
     global.BibleApp.getCanonicalBookNames = getCanonicalBookNames;

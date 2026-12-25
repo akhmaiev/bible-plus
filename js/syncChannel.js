@@ -7,7 +7,7 @@
   function createSyncChannel(role, onMessage) {
     var seenIds = {};
     var seenOrder = [];
-    var targetWindow = null;
+    var targetWindows = Object.create(null);
     var bc = null;
 
     function rememberId(id) {
@@ -77,18 +77,25 @@
       };
       rememberId(msgId);
 
-      // Direct window reference (operator -> projector)
-      try {
-        if (targetWindow && !targetWindow.closed) {
-          targetWindow.postMessage(envelope, '*');
+      // Direct window references (operator -> child windows)
+      var winKeys = Object.keys(targetWindows);
+      for (var i = 0; i < winKeys.length; i++) {
+        var wk = winKeys[i];
+        var w = targetWindows[wk];
+        try {
+          if (!w || w.closed) {
+            delete targetWindows[wk];
+            continue;
+          }
+          w.postMessage(envelope, '*');
+        } catch (e) {
+          // Ignore
         }
-      } catch (e) {
-        // Ignore
       }
 
-      // Opener reference (projector -> operator)
+      // Opener reference (child windows -> operator)
       try {
-        if (role === 'projector' && global.opener && !global.opener.closed) {
+        if (role !== 'operator' && global.opener && !global.opener.closed) {
           global.opener.postMessage(envelope, '*');
         }
       } catch (e) {
@@ -115,8 +122,22 @@
       }
     }
 
+    function addTargetWindow(key, win) {
+      if (!key) return;
+      if (win) {
+        targetWindows[key] = win;
+      } else {
+        delete targetWindows[key];
+      }
+    }
+
+    function removeTargetWindow(key) {
+      if (!key) return;
+      delete targetWindows[key];
+    }
+
     function setTargetWindow(win) {
-      targetWindow = win;
+      addTargetWindow('projector', win);
     }
 
     function destroy() {
@@ -130,6 +151,8 @@
     return {
       send: send,
       setTargetWindow: setTargetWindow,
+      addTargetWindow: addTargetWindow,
+      removeTargetWindow: removeTargetWindow,
       destroy: destroy
     };
   }

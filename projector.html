@@ -4,11 +4,13 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Проєктор — Bible Plus</title>
+  <link rel="stylesheet" href="css/fonts.css">
   <link rel="stylesheet" href="css/projector.css">
 </head>
 <body class="projector-body">
   <div id="stage" class="slide-stage">
     <div id="bgImageLayer" class="slide-bg-image"></div>
+    <video id="bgVideoLayer" class="slide-bg-video" autoplay loop muted playsinline preload="auto"></video>
     <div id="dimLayer" class="slide-dim-layer"></div>
 
     <div id="contentLayer" class="slide-content align-center ref-bottom-right">
@@ -29,6 +31,7 @@
   </div>
 
   <script src="js/syncChannel.js"></script>
+  <script src="js/slideRenderer.js"></script>
   <script src="js/i18n.js"></script>
   <script src="js/projector.js"></script>
 </body>

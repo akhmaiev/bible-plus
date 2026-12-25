@@ -31,6 +31,7 @@ body.overlay-body.is-preview {
   font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.01em;
+  -webkit-backdrop-filter: blur(8px);
   backdrop-filter: blur(8px);
   pointer-events: none;
 }
@@ -118,6 +119,22 @@ body.overlay-body.is-preview {
   font-family: Calibri, Candara, "Segoe UI", Arial, sans-serif;
 }
 
+.overlay-box.font-inter {
+  font-family: "Inter", "Segoe UI", system-ui, sans-serif;
+}
+
+.overlay-box.font-montserrat {
+  font-family: "Montserrat", "Segoe UI", system-ui, sans-serif;
+}
+
+.overlay-box.font-roboto-slab {
+  font-family: "Roboto Slab", Georgia, serif;
+}
+
+.overlay-box.font-literata {
+  font-family: "Literata", Georgia, serif;
+}
+
 .overlay-box.ref-top,
 .overlay-box.ref-v-top {
   flex-direction: column-reverse;
@@ -173,7 +190,7 @@ body.overlay-body.is-preview {
 .overlay-ref-bar {
   flex-shrink: 0;
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: 0.45em;
   padding-top: 0.55em;
   transition: opacity 240ms ease;

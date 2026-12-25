@@ -21,6 +21,7 @@ pyinstaller `
   --add-data "stage.html;." `
   --add-data "css;css" `
   --add-data "js;js" `
+  --add-data "fonts;fonts" `
   --add-data "starter;starter" `
   --add-data "desktop\app.ico;desktop" `
   --collect-all webview `

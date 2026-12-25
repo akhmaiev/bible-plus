@@ -288,6 +288,51 @@ class TestBibleLibrary(unittest.TestCase):
             cuv_entry = next(e for e in state_after["modules"] if e["id"] == "cuv23")
             self.assertEqual(cuv_entry["cleanVersion"], CLEAN_VERSION)
 
+    def test_deuterocanonical_books_when_canonical_only_false(self):
+        corpus_dir = ROOT / "переклади сергій"
+        for fname in ("UA - Хоменко.xml", "UA - Турконяк 2011 (BibleShow).xml", "RU - Синодальный.xml"):
+            xml_path = corpus_dir / fname
+            with self.subTest(file=fname):
+                parsed = parse_bible_file(xml_path, strip_markup=True, canonical_only=False)
+                self.assertGreater(parsed["booksCount"], 66)
+                self.assertEqual(parsed["skippedBooks"], 0)
+                book_ids = {b["id"] for b in parsed["books"]}
+                self.assertTrue({"TOB", "JDT", "WIS", "SIR", "BAR", "1MA"}.issubset(book_ids))
+
+        with tempfile.TemporaryDirectory() as tmp:
+            db_path = Path(tmp) / "dc_mybible.SQLite3"
+            con = sqlite3.connect(str(db_path))
+            con.execute("CREATE TABLE info (name TEXT, value TEXT)")
+            con.execute("INSERT INTO info VALUES ('description', 'DC MyBible')")
+            con.execute("CREATE TABLE books (book_number INTEGER, short_name TEXT, long_name TEXT)")
+            con.executemany("INSERT INTO books VALUES (?, ?, ?)", [(500, "Ів", "Івана"), (170, "Тов", "Товит")])
+            con.execute("CREATE TABLE verses (book_number INTEGER, chapter INTEGER, verse INTEGER, text TEXT)")
+            con.executemany("INSERT INTO verses VALUES (?, ?, ?, ?)", [(500, 3, 16, "Бо так полюбив Бог світ"), (170, 1, 1, "Книга Товита")])
+            con.commit()
+            con.close()
+
+            parsed_mb = parse_bible_file(db_path, canonical_only=False)
+            self.assertEqual(parsed_mb["booksCount"], 2)
+            self.assertEqual(parsed_mb["skippedBooks"], 0)
+            self.assertEqual([b["id"] for b in parsed_mb["books"]], ["JHN", "TOB"])
+
+            osis_path = Path(tmp) / "dc_osis.xml"
+            osis_path.write_text(
+                """<?xml version="1.0" encoding="UTF-8"?>
+<osis xmlns="http://www.bibletechnologies.net/2003/OSIS/namespace">
+  <osisText osisIDWork="DC">
+    <header><work osisWork="DC"><title>OSIS DC</title><language>uk</language></work></header>
+    <div type="book" osisID="John"><title>Івана</title><verse osisID="John.3.16">Бо так полюбив</verse></div>
+    <div type="book" osisID="Tob"><title>Товита</title><verse osisID="Tob.1.1">Слово Товита</verse></div>
+  </osisText>
+</osis>""",
+                encoding="utf-8",
+            )
+            parsed_osis = parse_bible_file(osis_path, canonical_only=False)
+            self.assertEqual(parsed_osis["booksCount"], 2)
+            self.assertEqual(parsed_osis["skippedBooks"], 0)
+            self.assertEqual([b["id"] for b in parsed_osis["books"]], ["JHN", "TOB"])
+
 
 if __name__ == "__main__":
     unittest.main()

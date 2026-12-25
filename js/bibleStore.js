@@ -28,6 +28,10 @@
     accentColor: '#3b82f6',
     bgImageId: null,
     bgImageDataUrl: null,
+    bgVideoId: null,
+    bgVideoUrl: null,
+    bgVideoName: '',
+    clearToBlack: false,
     dimOpacity: 0.55,
     fontFamily: 'sans',
     maxFontSize: 84,
@@ -39,7 +43,7 @@
     textAlign: 'center',
     refAlign: 'right',
     refVPos: 'bottom',
-    showTranslation: true,
+    showTranslation: false,
     showDualTranslation: true,
     dualTrScale: 0.7,
     showDualDivider: true,
@@ -68,9 +72,9 @@
     }
 
     if (src.refSize != null) {
-      out.refSize = Math.round(clampNum(src.refSize, 24, 72, 50));
+      out.refSize = Math.round(clampNum(src.refSize, 30, 72, 50));
     } else if (src.refScale != null) {
-      out.refSize = Math.round(clampNum(50 * Number(src.refScale), 24, 72, 50));
+      out.refSize = Math.round(clampNum(50 * Number(src.refScale), 30, 72, 50));
     } else {
       out.refSize = 50;
     }
@@ -166,6 +170,67 @@
   var moduleBooksCache = Object.create(null);
   var moduleCacheOrder = [];
   var inflightLoads = Object.create(null);
+  var demoModuleResolvers = Object.create(null);
+
+  function isDemoMode() {
+    return !!(global && global.__BIBLE_DEMO__);
+  }
+
+  if (global) {
+    global.__BIBLE_DEMO_MODULES__ = global.__BIBLE_DEMO_MODULES__ || Object.create(null);
+    global.__BIBLE_DEMO_REGISTER__ = function (modId, books) {
+      if (!modId) return;
+      global.__BIBLE_DEMO_MODULES__[modId] = Array.isArray(books) ? books : [];
+      var resolvers = demoModuleResolvers[modId];
+      if (resolvers) {
+        delete demoModuleResolvers[modId];
+        for (var i = 0; i < resolvers.length; i++) {
+          resolvers[i].resolve(global.__BIBLE_DEMO_MODULES__[modId]);
+        }
+      }
+    };
+  }
+
+  function loadDemoModuleScript(modId) {
+    if (global && global.__BIBLE_DEMO_MODULES__ && global.__BIBLE_DEMO_MODULES__[modId]) {
+      return Promise.resolve(global.__BIBLE_DEMO_MODULES__[modId]);
+    }
+    return new Promise(function (resolve, reject) {
+      demoModuleResolvers[modId] = demoModuleResolvers[modId] || [];
+      demoModuleResolvers[modId].push({ resolve: resolve, reject: reject });
+      if (demoModuleResolvers[modId].length > 1) return;
+
+      var basePath = (global && global.__BIBLE_DEMO__ && global.__BIBLE_DEMO__.basePath)
+        ? String(global.__BIBLE_DEMO__.basePath)
+        : '';
+      var script = document.createElement('script');
+      script.charset = 'utf-8';
+      script.src = basePath + 'demo-data/' + encodeURIComponent(modId) + '.js';
+      script.onload = function () {
+        if (global && global.__BIBLE_DEMO_MODULES__ && global.__BIBLE_DEMO_MODULES__[modId]) {
+          var pending = demoModuleResolvers[modId];
+          if (pending) {
+            delete demoModuleResolvers[modId];
+            for (var i = 0; i < pending.length; i++) {
+              pending[i].resolve(global.__BIBLE_DEMO_MODULES__[modId]);
+            }
+          }
+        }
+      };
+      script.onerror = function () {
+        script.remove();
+        var pending = demoModuleResolvers[modId];
+        if (pending) {
+          delete demoModuleResolvers[modId];
+          var err = new Error('Failed to load demo module: ' + modId);
+          for (var i = 0; i < pending.length; i++) {
+            pending[i].reject(err);
+          }
+        }
+      };
+      document.head.appendChild(script);
+    });
+  }
 
   function openDatabase() {
     return new Promise(function (resolve) {
@@ -323,6 +388,12 @@
   }
 
   function fetchCatalogMeta() {
+    if (isDemoMode()) {
+      var list = (global && Array.isArray(global.__BIBLE_DEMO_CATALOG__))
+        ? global.__BIBLE_DEMO_CATALOG__.map(function (m) { return Object.assign({}, m); })
+        : [];
+      return Promise.resolve({ modules: list, firstRunWelcome: false, biblesDir: '' });
+    }
     return apiFetchJson('/api/modules');
   }
 
@@ -347,6 +418,23 @@
       });
     }
 
+    if (isDemoMode()) {
+      inflightLoads[modId] = loadDemoModuleScript(modId)
+        .then(function (books) {
+          sanitizeLoadedBooks(books);
+          touchCache(modId, books, protectIds);
+          if (modObj) {
+            modObj.books = books;
+            return modObj;
+          }
+          return { id: modId, books: books };
+        })
+        .finally(function () {
+          delete inflightLoads[modId];
+        });
+      return inflightLoads[modId];
+    }
+
     inflightLoads[modId] = apiFetchJson('/api/modules/' + encodeURIComponent(modId))
       .then(function (payload) {
         if (payload && Array.isArray(payload.books)) {
@@ -367,6 +455,7 @@
   }
 
   function previewLocalFile(file, opts) {
+    if (isDemoMode()) return Promise.reject(new Error('demo-desktop-only'));
     var stripMarkup = !opts || opts.stripMarkup !== false;
     var canonicalOnly = !opts || opts.canonicalOnly !== false;
     return file.arrayBuffer().then(function (buf) {
@@ -384,6 +473,7 @@
   }
 
   function commitLocalFile(payload) {
+    if (isDemoMode()) return Promise.reject(new Error('demo-desktop-only'));
     return apiFetchJson('/api/modules/commit', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -397,6 +487,19 @@
   }
 
   function updateModuleMeta(modId, patch) {
+    if (isDemoMode()) {
+      var list = (global && Array.isArray(global.__BIBLE_DEMO_CATALOG__)) ? global.__BIBLE_DEMO_CATALOG__ : [];
+      var target = list.find(function (m) { return m.id === modId; });
+      if (!target) return Promise.resolve(null);
+      if (patch && typeof patch === 'object') {
+        if (patch.name != null && String(patch.name).trim()) target.name = String(patch.name).trim().slice(0, 120);
+        if (patch.shortName != null && String(patch.shortName).trim()) target.shortName = String(patch.shortName).trim().slice(0, 24);
+        if (patch.language != null && String(patch.language).trim()) target.language = String(patch.language).trim();
+        if ('hidden' in patch) target.hidden = !!patch.hidden;
+        if ('order' in patch) target.order = Number(patch.order) || 0;
+      }
+      return Promise.resolve(Object.assign({}, target));
+    }
     return apiFetchJson('/api/modules/' + encodeURIComponent(modId), {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
@@ -407,6 +510,7 @@
   }
 
   function deleteModule(modId) {
+    if (isDemoMode()) return Promise.reject(new Error('demo-desktop-only'));
     return apiFetchJson('/api/modules/' + encodeURIComponent(modId), {
       method: 'DELETE'
     }).then(function (res) {
@@ -416,6 +520,7 @@
   }
 
   function rescanModules(orderedIds) {
+    if (isDemoMode()) return Promise.reject(new Error('demo-desktop-only'));
     moduleBooksCache = Object.create(null);
     moduleCacheOrder = [];
     var opts = { method: 'POST' };
@@ -428,6 +533,18 @@
 
   function reorderModules(orderedIds) {
     var ids = Array.isArray(orderedIds) ? orderedIds : [];
+    if (isDemoMode()) {
+      var list = (global && Array.isArray(global.__BIBLE_DEMO_CATALOG__)) ? global.__BIBLE_DEMO_CATALOG__ : [];
+      var orderMap = Object.create(null);
+      ids.forEach(function (id, idx) { orderMap[id] = idx; });
+      list.sort(function (a, b) {
+        var oa = (a.id in orderMap) ? orderMap[a.id] : (ids.length + (a.order || 0));
+        var ob = (b.id in orderMap) ? orderMap[b.id] : (ids.length + (b.order || 0));
+        return oa - ob;
+      });
+      list.forEach(function (m, idx) { m.order = idx; });
+      return Promise.resolve({ modules: list.map(function (m) { return Object.assign({}, m); }) });
+    }
     return apiFetchJson('/api/modules/reorder', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -444,19 +561,23 @@
   }
 
   function openBiblesFolder() {
+    if (isDemoMode()) return Promise.reject(new Error('demo-desktop-only'));
     return apiFetchJson('/api/open-bibles-folder', { method: 'POST' });
   }
 
   function dismissFirstRunWelcome() {
+    if (isDemoMode()) return Promise.resolve({ ok: true });
     return apiFetchJson('/api/welcome-dismiss', { method: 'POST' });
   }
 
   function fetchOnlineCatalog(forceRefresh) {
+    if (isDemoMode()) return Promise.reject(new Error('demo-desktop-only'));
     var qs = forceRefresh ? '?refresh=1' : '';
     return apiFetchJson('/api/catalog' + qs);
   }
 
   function startOnlineInstall(translationId) {
+    if (isDemoMode()) return Promise.reject(new Error('demo-desktop-only'));
     return apiFetchJson('/api/catalog/install', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -465,22 +586,92 @@
   }
 
   function getOnlineInstallStatus(jobId) {
+    if (isDemoMode()) return Promise.reject(new Error('demo-desktop-only'));
     return apiFetchJson('/api/catalog/status/' + encodeURIComponent(jobId));
   }
 
   function saveBackgroundImage(dataUrl, fileName) {
     var id = 'bg-' + Date.now();
-    return idbPut(STORE_BACKGROUNDS, { id: id, name: fileName || 'image', dataUrl: dataUrl }).then(function () {
-      return { id: id, dataUrl: dataUrl, name: fileName || 'image' };
+    var name = fileName || 'image';
+    if (!isDemoMode()) {
+      return apiFetchJson('/api/background', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: id, name: name, dataUrl: dataUrl })
+      }).then(function () {
+        return { id: id, dataUrl: dataUrl, name: name };
+      }).catch(function () {
+        return idbPut(STORE_BACKGROUNDS, { id: id, name: name, dataUrl: dataUrl }).then(function () {
+          return { id: id, dataUrl: dataUrl, name: name };
+        });
+      });
+    }
+    return idbPut(STORE_BACKGROUNDS, { id: id, name: name, dataUrl: dataUrl }).then(function () {
+      return { id: id, dataUrl: dataUrl, name: name };
     });
   }
 
+  function fetchSystemFonts() {
+    if (isDemoMode()) return Promise.resolve([]);
+    return apiFetchJson('/api/system-fonts')
+      .then(function (res) { return (res && Array.isArray(res.fonts)) ? res.fonts : []; })
+      .catch(function () { return []; });
+  }
+
+  function saveBackgroundVideo(file) {
+    if (isDemoMode()) return Promise.reject(new Error('demo-desktop-only'));
+    return file.arrayBuffer().then(function (buf) {
+      return apiFetchJson('/api/background/video', {
+        method: 'POST',
+        headers: {
+          'Content-Type': file.type || 'application/octet-stream',
+          'X-Filename': encodeURIComponent(file.name || 'background.mp4')
+        },
+        body: buf
+      });
+    });
+  }
+
+  function removeBackgroundVideo() {
+    if (isDemoMode()) return Promise.resolve({ ok: true });
+    return apiFetchJson('/api/background/video', { method: 'DELETE' }).catch(function () { return { ok: false }; });
+  }
+
   function loadBackgroundImage(id) {
+    if (!isDemoMode()) {
+      return apiFetchJson('/api/background').then(function (res) {
+        if (res && res.exists && res.dataUrl) {
+          return { id: res.id || id || 'current', name: res.name || 'image', dataUrl: res.dataUrl, video: res.video || null };
+        }
+        if (res && res.video && res.video.url) {
+          return { id: null, name: '', dataUrl: null, video: res.video };
+        }
+        if (!id) return null;
+        return idbGet(STORE_BACKGROUNDS, id).then(function (legacy) {
+          if (legacy && legacy.dataUrl) {
+            apiFetchJson('/api/background', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ id: legacy.id || id, name: legacy.name || 'image', dataUrl: legacy.dataUrl })
+            }).catch(function () {});
+          }
+          return legacy;
+        });
+      }).catch(function () {
+        return id ? idbGet(STORE_BACKGROUNDS, id) : null;
+      });
+    }
     return idbGet(STORE_BACKGROUNDS, id);
   }
 
   function removeBackgroundImage(id) {
-    return idbDelete(STORE_BACKGROUNDS, id);
+    var idbPromise = id ? idbDelete(STORE_BACKGROUNDS, id) : Promise.resolve(true);
+    if (!isDemoMode()) {
+      return apiFetchJson('/api/background', { method: 'DELETE' })
+        .catch(function () {})
+        .then(function () { return idbPromise; });
+    }
+    return idbPromise;
   }
 
   function loadOperatorState() {
@@ -497,6 +688,7 @@
   var lastRemotePayloadStr = '';
 
   function fetchRemoteOperatorState() {
+    if (isDemoMode()) return Promise.resolve(null);
     return apiFetchJson('/api/state').then(function (res) {
       return (res && res.state && typeof res.state === 'object') ? res.state : null;
     }).catch(function () {
@@ -505,6 +697,7 @@
   }
 
   function pushRemoteOperatorState(toSave) {
+    if (isDemoMode()) return;
     var payloadStr = '';
     try {
       payloadStr = JSON.stringify(toSave);
@@ -541,6 +734,13 @@
         arrowMode: state.arrowMode || 'both',
         hotkeys: Object.assign({}, DEFAULT_HOTKEYS, state.hotkeys || {}),
         projectorScreenMode: state.projectorScreenMode || 'auto',
+        projectorAutoOpen: !!state.projectorAutoOpen,
+        overlayLayout: state.overlayLayout === 'fullscreen' ? 'fullscreen' : 'lower-third',
+        overlayLanEnabled: !!state.overlayLanEnabled,
+        overlayLanIp: state.overlayLanIp || '',
+        stageScreenMode: state.stageScreenMode || 'auto',
+        stageShowNext: state.stageShowNext !== false,
+        stageShowClock: state.stageShowClock !== false,
         moduleOverrides: state.moduleOverrides || {},
         pinned: Array.isArray(state.pinned) ? state.pinned : [],
         history: (state.history || []).slice(0, 50),
@@ -554,6 +754,7 @@
   }
 
   var api = {
+    isDemoMode: isDemoMode,
     DEFAULT_THEME: DEFAULT_THEME,
     normalizeTheme: normalizeTheme,
     DEFAULT_HOTKEYS: DEFAULT_HOTKEYS,
@@ -575,6 +776,9 @@
     saveBackgroundImage: saveBackgroundImage,
     loadBackgroundImage: loadBackgroundImage,
     removeBackgroundImage: removeBackgroundImage,
+    saveBackgroundVideo: saveBackgroundVideo,
+    removeBackgroundVideo: removeBackgroundVideo,
+    fetchSystemFonts: fetchSystemFonts,
     loadOperatorState: loadOperatorState,
     saveOperatorState: saveOperatorState,
     fetchRemoteOperatorState: fetchRemoteOperatorState

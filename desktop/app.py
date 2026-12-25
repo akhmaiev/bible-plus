@@ -3,8 +3,10 @@ import ctypes
 from ctypes import wintypes
 import functools
 import json
+import mimetypes
 import os
 import posixpath
+import re
 import shutil
 import socket
 import sys
@@ -19,9 +21,15 @@ import webview
 
 from bible_library import BibleLibrary, OnlineCatalog
 
+mimetypes.add_type("font/woff2", ".woff2")
+mimetypes.add_type("video/mp4", ".mp4")
+mimetypes.add_type("video/webm", ".webm")
+
 DEFAULT_PORT = 17820
 DEFAULT_LAN_PORT = 17821
 MAX_REQUEST_BODY_BYTES = 50 * 1024 * 1024
+MAX_VIDEO_UPLOAD_BYTES = 200 * 1024 * 1024
+ALLOWED_VIDEO_EXTS = {".mp4": "video/mp4", ".webm": "video/webm"}
 APP_TITLE = "Bible Plus"
 PROJECTOR_TITLE = "Проєктор — Bible Plus"
 STAGE_TITLE = "Суфлер — Bible Plus"
@@ -301,27 +309,69 @@ class PayloadTooLargeError(Exception):
     pass
 
 
-def get_local_lan_ip() -> str:
-    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-    try:
-        sock.connect(("192.0.2.1", 80))
-        ip = str(sock.getsockname()[0] or "").strip()
-        if ip and not ip.startswith("127."):
-            return ip
-    except Exception:
-        pass
-    finally:
+def _lan_ip_priority(ip: str) -> tuple[int, str]:
+    if ip.startswith("192.168."):
+        if ip.startswith("192.168.56."):
+            return (5, ip)
+        return (1, ip)
+    if ip.startswith("10."):
+        return (2, ip)
+    parts = ip.split(".")
+    if len(parts) == 4 and parts[0] == "172":
         try:
-            sock.close()
+            second = int(parts[1])
+            if 16 <= second <= 31:
+                return (3, ip)
+        except ValueError:
+            pass
+    if ip.startswith("100."):
+        try:
+            second = int(parts[1]) if len(parts) == 4 else -1
+            if 64 <= second <= 127:
+                return (6, ip)
+        except ValueError:
+            pass
+    if ip.startswith("169.254."):
+        return (7, ip)
+    return (4, ip)
+
+
+def get_local_lan_ips() -> list[str]:
+    candidates: set[str] = set()
+    for target in ("192.0.2.1", "8.8.8.8"):
+        sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        try:
+            sock.connect((target, 80))
+            ip = str(sock.getsockname()[0] or "").strip()
+            if ip and not ip.startswith("127.") and ip != "0.0.0.0":
+                candidates.add(ip)
         except Exception:
             pass
+        finally:
+            try:
+                sock.close()
+            except Exception:
+                pass
     try:
-        ip = str(socket.gethostbyname(socket.gethostname()) or "").strip()
-        if ip and not ip.startswith("127."):
-            return ip
+        for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
+            ip = str(info[4][0] or "").strip()
+            if ip and not ip.startswith("127.") and ip != "0.0.0.0":
+                candidates.add(ip)
     except Exception:
         pass
-    return "127.0.0.1"
+    try:
+        ip = str(socket.gethostbyname(socket.gethostname()) or "").strip()
+        if ip and not ip.startswith("127.") and ip != "0.0.0.0":
+            candidates.add(ip)
+    except Exception:
+        pass
+    if not candidates:
+        return ["127.0.0.1"]
+    return sorted(candidates, key=_lan_ip_priority)
+
+
+def get_local_lan_ip() -> str:
+    return get_local_lan_ips()[0]
 
 
 class LiveBroadcastHub:
@@ -441,14 +491,88 @@ def _serve_sse(handler: SimpleHTTPRequestHandler, hub: LiveBroadcastHub | None) 
 
 OVERLAY_STATIC_ALLOWLIST = {
     "/overlay.html",
+    "/css/fonts.css",
     "/css/projector.css",
     "/css/overlay.css",
     "/js/overlay.js",
     "/stage.html",
     "/css/stage.css",
     "/js/stage.js",
+    "/js/syncChannel.js",
+    "/js/slideRenderer.js",
     "/js/i18n.js",
 }
+
+
+def get_system_fonts() -> list[str]:
+    if sys.platform != "win32":
+        return []
+    import winreg
+
+    families: set[str] = set()
+    reg_paths = [
+        (winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Fonts"),
+        (winreg.HKEY_CURRENT_USER, r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Fonts"),
+    ]
+    suffix_re = re.compile(r"\s*\((?:TrueType|OpenType|All res)\)\s*$", re.IGNORECASE)
+    weight_re = re.compile(
+        r"\s+(?:Bold|Italic|Bold Italic|Regular|Light|Semilight|Semibold|Medium|Black|Thin|ExtraLight|ExtraBold|Condensed|Narrow|Oblique)(?:\s+(?:Italic|Oblique))?\s*$",
+        re.IGNORECASE,
+    )
+    skip_exact = {"Symbol", "Webdings", "Wingdings", "Wingdings 2", "Wingdings 3", "Marlett", "Segoe MDL2 Assets", "Segoe Fluent Icons", "HoloLens MDL2 Assets", "MS Outlook", "Bookshelf Symbol 7", "MT Extra"}
+
+    for hive, subkey in reg_paths:
+        try:
+            with winreg.OpenKey(hive, subkey) as key:
+                count = winreg.QueryInfoKey(key)[1]
+                for i in range(count):
+                    try:
+                        name, _, _ = winreg.EnumValue(key, i)
+                    except OSError:
+                        continue
+                    clean = suffix_re.sub("", str(name or "")).strip()
+                    if not clean or clean.startswith("@") or "&" in clean:
+                        continue
+                    for _ in range(2):
+                        nxt = weight_re.sub("", clean).strip()
+                        if nxt == clean:
+                            break
+                        clean = nxt
+                    if len(clean) < 2 or clean in skip_exact:
+                        continue
+                    families.add(clean)
+        except OSError:
+            continue
+
+    return sorted(families, key=str.lower)
+
+
+def _read_video_meta(bg_dir: Path) -> dict | None:
+    meta_path = bg_dir / "current_video.json"
+    if not meta_path.exists():
+        return None
+    try:
+        meta = json.loads(meta_path.read_text(encoding="utf-8"))
+    except Exception:
+        return None
+    if not isinstance(meta, dict):
+        return None
+    ext = str(meta.get("ext") or "").lower()
+    if ext not in ALLOWED_VIDEO_EXTS:
+        return None
+    vid_path = bg_dir / f"current_video{ext}"
+    if not vid_path.exists():
+        return None
+    vid_id = str(meta.get("id") or "current")
+    return {
+        "id": vid_id,
+        "name": str(meta.get("name") or f"video{ext}"),
+        "mime": ALLOWED_VIDEO_EXTS[ext],
+        "ext": ext,
+        "size": int(vid_path.stat().st_size),
+        "url": f"/api/background/video?v={urllib.parse.quote(vid_id)}",
+        "path": str(vid_path),
+    }
 
 
 class OverlayLanHandler(SimpleHTTPRequestHandler):
@@ -481,6 +605,8 @@ class OverlayLanHandler(SimpleHTTPRequestHandler):
         norm = posixpath.normpath(unquoted)
         if not norm.startswith("/"):
             norm = "/" + norm
+        if norm.startswith("/fonts/") and norm.lower().endswith((".woff2", ".woff", ".ttf", ".otf")):
+            return True
         return norm in OVERLAY_STATIC_ALLOWLIST
 
     def do_HEAD(self):
@@ -525,7 +651,8 @@ class OverlayLanManager:
         stage_local_url = f"http://127.0.0.1:{self._main_port}/stage.html"
         running = self._server is not None
         if running and self._server is not None:
-            ip = get_local_lan_ip()
+            ips = get_local_lan_ips()
+            ip = ips[0]
             lan_port = int(self._server.server_address[1])
             lan_url = f"http://{ip}:{lan_port}/overlay.html"
             stage_lan_url = f"http://{ip}:{lan_port}/stage.html"
@@ -536,6 +663,7 @@ class OverlayLanManager:
                 "stageLocalUrl": stage_local_url,
                 "stageLanUrl": stage_lan_url,
                 "lanIp": ip,
+                "lanIps": ips,
                 "lanPort": lan_port,
                 "error": self._last_error,
             }
@@ -546,6 +674,7 @@ class OverlayLanManager:
             "stageLocalUrl": stage_local_url,
             "stageLanUrl": None,
             "lanIp": None,
+            "lanIps": [],
             "lanPort": None,
             "error": self._last_error,
         }
@@ -666,13 +795,13 @@ class QuietStaticHandler(SimpleHTTPRequestHandler):
             norm = "/" + norm
         if norm in ("/", "/index.html", "/projector.html", "/overlay.html", "/stage.html"):
             return True
-        if norm.startswith(("/css/", "/js/")):
+        if norm.startswith(("/css/", "/js/", "/fonts/")):
             return True
         if not getattr(sys, "frozen", False) and norm.startswith("/tests/"):
             return True
         return False
 
-    def _read_body_bytes(self) -> bytes:
+    def _read_body_bytes(self, max_bytes: int = MAX_REQUEST_BODY_BYTES) -> bytes:
         raw_len = (self.headers.get("Content-Length") or "0").strip()
         try:
             length = int(raw_len)
@@ -680,11 +809,64 @@ class QuietStaticHandler(SimpleHTTPRequestHandler):
             raise ValueError("Invalid Content-Length") from exc
         if length < 0:
             raise ValueError("Invalid Content-Length")
-        if length > MAX_REQUEST_BODY_BYTES:
-            raise PayloadTooLargeError("Request body exceeds 50 MB limit")
+        if length > max_bytes:
+            limit_mb = max(1, max_bytes // (1024 * 1024))
+            raise PayloadTooLargeError(f"Request body exceeds {limit_mb} MB limit")
         if length == 0:
             return b""
         return self.rfile.read(length)
+
+    def _serve_video_file(self, vid_path: Path, mime: str) -> None:
+        total_size = vid_path.stat().st_size
+        range_header = (self.headers.get("Range") or "").strip()
+        start = 0
+        end = total_size - 1
+        status = 200
+
+        if range_header.startswith("bytes="):
+            spec = range_header[6:].split(",", 1)[0].strip()
+            parts = spec.split("-", 1)
+            try:
+                if parts[0]:
+                    start = int(parts[0])
+                    end = int(parts[1]) if len(parts) > 1 and parts[1] else total_size - 1
+                elif len(parts) > 1 and parts[1]:
+                    suffix_len = int(parts[1])
+                    start = max(0, total_size - suffix_len)
+                    end = total_size - 1
+            except ValueError:
+                self.send_response(416)
+                self.send_header("Content-Range", f"bytes */{total_size}")
+                self.end_headers()
+                return
+            if start < 0 or start >= total_size or end < start:
+                self.send_response(416)
+                self.send_header("Content-Range", f"bytes */{total_size}")
+                self.end_headers()
+                return
+            end = min(end, total_size - 1)
+            status = 206
+
+        length = max(0, end - start + 1)
+        self.send_response(status)
+        self.send_header("Content-Type", mime)
+        self.send_header("Accept-Ranges", "bytes")
+        self.send_header("Content-Length", str(length))
+        if status == 206:
+            self.send_header("Content-Range", f"bytes {start}-{end}/{total_size}")
+        self.end_headers()
+        try:
+            with open(vid_path, "rb") as f:
+                f.seek(start)
+                remaining = length
+                while remaining > 0:
+                    chunk = f.read(min(65536, remaining))
+                    if not chunk:
+                        break
+                    self.wfile.write(chunk)
+                    remaining -= len(chunk)
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, OSError):
+            return
 
     def _read_body_json(self) -> dict:
         raw = self._read_body_bytes()
@@ -752,6 +934,50 @@ class QuietStaticHandler(SimpleHTTPRequestHandler):
                     except Exception:
                         loaded = None
                 return self._send_json(200, {"state": loaded if isinstance(loaded, dict) else None})
+
+            if path == "/api/system-fonts":
+                return self._send_json(200, {"fonts": get_system_fonts()})
+
+            if path == "/api/background/video":
+                with lib._lock:
+                    meta = _read_video_meta(lib.app_dir / "backgrounds")
+                if meta is None:
+                    return self._send_json(404, {"error": "No video background"})
+                return self._serve_video_file(Path(meta["path"]), meta["mime"])
+
+            if path == "/api/background":
+                bg_dir = lib.app_dir / "backgrounds"
+                bg_path = bg_dir / "current.json"
+                with lib._lock:
+                    vid_meta = _read_video_meta(bg_dir)
+                    loaded = None
+                    if bg_path.exists():
+                        try:
+                            loaded = json.loads(bg_path.read_text(encoding="utf-8"))
+                        except Exception:
+                            loaded = None
+                public_vid = None
+                if vid_meta is not None:
+                    public_vid = {
+                        "id": vid_meta["id"],
+                        "name": vid_meta["name"],
+                        "mime": vid_meta["mime"],
+                        "size": vid_meta["size"],
+                        "url": vid_meta["url"],
+                    }
+                if isinstance(loaded, dict) and str(loaded.get("dataUrl") or "").startswith("data:image/"):
+                    resp_obj = {
+                        "exists": True,
+                        "id": str(loaded.get("id") or "current"),
+                        "name": str(loaded.get("name") or "image"),
+                        "dataUrl": str(loaded.get("dataUrl") or ""),
+                    }
+                    if public_vid is not None:
+                        resp_obj["video"] = public_vid
+                    return self._send_json(200, resp_obj)
+                if public_vid is not None:
+                    return self._send_json(200, {"exists": False, "video": public_vid})
+                return self._send_json(200, {"exists": False})
 
             if path == "/api/catalog":
                 qs = urllib.parse.parse_qs(parsed_url.query)
@@ -881,6 +1107,72 @@ class QuietStaticHandler(SimpleHTTPRequestHandler):
                     tmp_path.replace(state_path)
                 return self._send_json(200, {"ok": True})
 
+            if path == "/api/background/video":
+                raw_name = urllib.parse.unquote(self.headers.get("X-Filename") or "background.mp4")
+                safe_name = Path(raw_name).name[:200] or "background.mp4"
+                ext = Path(safe_name).suffix.lower()
+                if ext not in ALLOWED_VIDEO_EXTS:
+                    raise ValueError("Підтримуються лише відеофайли .mp4 або .webm.")
+                body = self._read_body_bytes(max_bytes=MAX_VIDEO_UPLOAD_BYTES)
+                if not body:
+                    raise ValueError("Відеофайл порожній.")
+                vid_id = f"vid-{int(time.time() * 1000)}"
+                bg_dir = lib.app_dir / "backgrounds"
+                target_path = bg_dir / f"current_video{ext}"
+                tmp_vid = bg_dir / f"current_video{ext}.tmp"
+                meta_path = bg_dir / "current_video.json"
+                tmp_meta = bg_dir / "current_video.tmp"
+                meta = {
+                    "id": vid_id,
+                    "name": safe_name,
+                    "mime": ALLOWED_VIDEO_EXTS[ext],
+                    "ext": ext,
+                    "size": len(body),
+                }
+                with lib._lock:
+                    bg_dir.mkdir(parents=True, exist_ok=True)
+                    tmp_vid.write_bytes(body)
+                    tmp_vid.replace(target_path)
+                    for other_ext in ALLOWED_VIDEO_EXTS:
+                        if other_ext != ext:
+                            other_path = bg_dir / f"current_video{other_ext}"
+                            if other_path.exists():
+                                try:
+                                    other_path.unlink()
+                                except OSError:
+                                    pass
+                    tmp_meta.write_text(json.dumps(meta, ensure_ascii=False), encoding="utf-8")
+                    tmp_meta.replace(meta_path)
+                return self._send_json(200, {
+                    "ok": True,
+                    "id": vid_id,
+                    "name": safe_name,
+                    "mime": ALLOWED_VIDEO_EXTS[ext],
+                    "size": len(body),
+                    "url": f"/api/background/video?v={urllib.parse.quote(vid_id)}",
+                })
+
+            if path == "/api/background":
+                data = self._read_body_json()
+                if not isinstance(data, dict):
+                    raise ValueError("Background payload must be a JSON object")
+                data_url = data.get("dataUrl")
+                if not isinstance(data_url, str) or not data_url.startswith("data:image/"):
+                    raise ValueError("Invalid background image dataUrl")
+                if len(data_url) > 20_000_000:
+                    raise PayloadTooLargeError("Background image exceeds 20 MB limit")
+                bg_id = str(data.get("id") or f"bg-{int(time.time() * 1000)}").strip() or "current"
+                bg_name = str(data.get("name") or "image").strip()[:200] or "image"
+                bg_dir = lib.app_dir / "backgrounds"
+                bg_path = bg_dir / "current.json"
+                tmp_path = bg_dir / "current.tmp"
+                payload = {"id": bg_id, "name": bg_name, "dataUrl": data_url}
+                with lib._lock:
+                    bg_dir.mkdir(parents=True, exist_ok=True)
+                    tmp_path.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+                    tmp_path.replace(bg_path)
+                return self._send_json(200, {"ok": True, "id": bg_id, "name": bg_name})
+
             if path == "/api/catalog/install":
                 data = self._read_body_json()
                 job_id = cat.start_install(str(data.get("translationId") or ""))
@@ -924,6 +1216,26 @@ class QuietStaticHandler(SimpleHTTPRequestHandler):
         lib = self.library
         if lib is None:
             return self._send_json(500, {"error": "Library not initialized"})
+        if path == "/api/background/video":
+            bg_dir = lib.app_dir / "backgrounds"
+            with lib._lock:
+                for name in ("current_video.json", "current_video.mp4", "current_video.webm"):
+                    p = bg_dir / name
+                    try:
+                        if p.exists():
+                            p.unlink()
+                    except OSError:
+                        pass
+            return self._send_json(200, {"ok": True})
+        if path == "/api/background":
+            bg_path = lib.app_dir / "backgrounds" / "current.json"
+            with lib._lock:
+                try:
+                    if bg_path.exists():
+                        bg_path.unlink()
+                except OSError:
+                    pass
+            return self._send_json(200, {"ok": True})
         if path.startswith("/api/modules/"):
             mod_id = urllib.parse.unquote(path[len("/api/modules/"):]).strip("/")
             ok = lib.delete_module(mod_id)
@@ -1406,7 +1718,7 @@ class DesktopApi:
         if not raw_url:
             return {"ok": False}
         parsed = urllib.parse.urlparse(raw_url)
-        allowed_hosts = {"127.0.0.1", "localhost", get_local_lan_ip()}
+        allowed_hosts = {"127.0.0.1", "localhost"} | set(get_local_lan_ips())
         if (
             parsed.scheme.lower() != "http"
             or parsed.path not in ("/overlay.html", "/stage.html")

@@ -46,6 +46,8 @@
   <script src="./sample-en.js"></script>
   <script src="../js/referenceParser.js"></script>
   <script src="../js/versification.js"></script>
+  <script src="../js/slideRenderer.js"></script>
+  <script src="../js/bibleStore.js"></script>
   <script src="../js/i18n.js"></script>
   <script src="../js/tour.js"></script>
   <script>
@@ -818,6 +820,81 @@
         assertEqual(kirRes.results[0].verseStart, 2, 'Ціле слово "Кір" іде першим');
         assertEqual(kirRes.results[1].verseStart, 1, 'Відмінок "Кіра" іде другим');
         assertEqual(kirRes.results[2].bookId, 'GEN', 'Складне "Кір’ят-Арбі" іде після Кіра');
+      });
+
+      test('SlideRenderer: мультивірші, розриви, паралельний режим та hasDualNumberDiff', function () {
+        var SR = window.BibleApp.SlideRenderer;
+        assertTrue(!!SR, 'SlideRenderer має бути завантажений');
+
+        var multiHtml = SR.buildVerseHtml({
+          reference: 'Івана 3:16, 18',
+          verses: [
+            { verse: 16, text: 'Перший' },
+            { verse: 18, text: 'Третій' }
+          ],
+          translation: 'УБТ'
+        }, { dualRefMode: 'bottom-combined' });
+        assertTrue(multiHtml.indexOf('verse-gap-ellipsis') !== -1, 'має бути ... на розриві віршів');
+        assertTrue(multiHtml.indexOf('verse-num-sup') !== -1, 'має бути номер вірша');
+
+        var dualMultiSlide = {
+          chapter: 3,
+          verseStart: 16,
+          verseEnd: 17,
+          reference: 'Івана 3:16–17',
+          translation: 'УБТ',
+          verses: [{ verse: 16, text: 'A' }, { verse: 17, text: 'B' }],
+          secondary: {
+            chapter: 3,
+            verse: 16,
+            verseEnd: 17,
+            reference: 'John 3:16–17',
+            translation: 'KJV',
+            verses: [{ verse: 16, text: 'X' }, { verse: 17, text: 'Y' }],
+            text: 'X Y'
+          }
+        };
+        var dualHtml = SR.buildVerseHtml(dualMultiSlide, { dualRefMode: 'inline-end', showDualTranslation: true });
+        assertTrue(dualHtml.indexOf('dual-col-secondary') !== -1, 'має рендерити 2-й блок');
+        assertTrue(dualHtml.indexOf('dual-end-tr') !== -1, 'має додавати підпис перекладу в кінці');
+        assertEqual(SR.hasDualNumberDiff(dualMultiSlide), false);
+
+        var diffSlide = {
+          chapter: 23,
+          verseStart: 1,
+          verseEnd: 1,
+          secondary: { chapter: 22, verse: 1, verseEnd: 1 }
+        };
+        assertEqual(SR.hasDualNumberDiff(diffSlide), true);
+      });
+
+      test('BibleStore: saveOperatorState зберігає всі поля вкладки Екрани', function () {
+        var Store = window.BibleApp.BibleStore;
+        var origFetch = window.fetch;
+        window.fetch = function () { return Promise.resolve({ ok: true, json: function () { return Promise.resolve({}); } }); };
+        try {
+          Store.saveOperatorState({
+            activeModuleId: 'ua-cuv-2023',
+            projectorAutoOpen: true,
+            overlayLayout: 'fullscreen',
+            overlayLanEnabled: true,
+            overlayLanIp: '192.168.1.50',
+            stageScreenMode: 'screen:1',
+            stageShowNext: false,
+            stageShowClock: true,
+            theme: Store.DEFAULT_THEME
+          });
+          var saved = Store.loadOperatorState();
+          assertEqual(saved.projectorAutoOpen, true);
+          assertEqual(saved.overlayLayout, 'fullscreen');
+          assertEqual(saved.overlayLanEnabled, true);
+          assertEqual(saved.overlayLanIp, '192.168.1.50');
+          assertEqual(saved.stageScreenMode, 'screen:1');
+          assertEqual(saved.stageShowNext, false);
+          assertEqual(saved.stageShowClock, true);
+        } finally {
+          window.fetch = origFetch;
+        }
       });
 
       summaryEl.textContent = 'Результат: ' + passed + ' пройдено, ' + failed + ' помилок.';
