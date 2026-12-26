@@ -133,7 +133,7 @@
       var secondaryHtml = buildVersesArrayHtml(sec.verses, sec.text);
       var noInlineTr = !!(opts && opts.noInlineTr);
       var mode = getDualRefMode(theme);
-      var showTr = !theme || theme.showDualTranslation !== false;
+      var showTr = !!(theme && theme.showTranslation);
       var pTr = formatTranslationLabel(slide.translation);
       var sTr = formatTranslationLabel(sec.translation);
       var pEnd = (!noInlineTr && mode === 'inline-end' && showTr && pTr)
@@ -170,12 +170,12 @@
       if (refBarEl) refBarEl.style.display = '';
       refEl.textContent = slide.reference || '';
       trEl.textContent = formatTranslationLabel(slide.translation);
-      trEl.style.display = (!theme || theme.showTranslation !== false) ? 'inline' : 'none';
+      trEl.style.display = (theme && theme.showTranslation) ? 'inline' : 'none';
       return;
     }
 
     var mode = getDualRefMode(theme);
-    var showTr = !theme || theme.showDualTranslation !== false;
+    var showTr = !!(theme && theme.showTranslation);
     var diff = hasDualNumberDiff(slide);
     var pTr = formatTranslationLabel(slide.translation);
     var sTr = formatTranslationLabel(sec.translation);

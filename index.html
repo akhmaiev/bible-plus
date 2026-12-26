@@ -213,7 +213,6 @@
                   <span class="slide-translation" id="liveTranslation"></span>
                 </div>
               </div>
-              <div class="mini-empty-overlay" id="liveEmptyOverlay" data-i18n="monitor.liveEmpty">Екран порожній</div>
               <div class="slide-blackout" id="liveBlackout"></div>
             </div>
           </div>
@@ -253,6 +252,15 @@
           <button class="tab-btn" data-tab="projector" type="button" data-i18n="tabs.screens">
             Екрани
           </button>
+          <div class="tabs-bar-menu-wrap" id="quickOptsWrap">
+            <button id="quickOptsBtn" class="tabs-more-btn" type="button" aria-haspopup="true" aria-expanded="false" title="Швидкі параметри" aria-label="Швидкі параметри" data-i18n-title="quick.menuTitle" data-i18n-aria="quick.menuTitle">
+              <svg class="ui-svg" viewBox="0 0 16 16" width="14" height="14" fill="currentColor" aria-hidden="true">
+                <circle cx="8" cy="3.2" r="1.4"/>
+                <circle cx="8" cy="8" r="1.4"/>
+                <circle cx="8" cy="12.8" r="1.4"/>
+              </svg>
+            </button>
+          </div>
         </div>
 
         <div class="tabs-body">
@@ -492,10 +500,6 @@
 
                     <div class="setting-group setting-group-wide">
                       <div class="dual-toggles-row">
-                        <label class="toggle-chip">
-                          <input id="showDualTranslationToggle" type="checkbox" checked>
-                          <span data-i18n="app.showTranslation">Показувати переклад у дужках</span>
-                        </label>
                         <label class="toggle-chip">
                           <input id="showDualDividerToggle" type="checkbox" checked>
                           <span data-i18n="app.showDualDivider">Показувати розділювач</span>
@@ -1220,6 +1224,37 @@
 
   <!-- CUSTOM CONTEXT MENU -->
   <div id="contextMenu" class="context-menu hidden" role="menu"></div>
+
+  <!-- QUICK OPTIONS POPOVER (⋮ in tabs bar) -->
+  <div id="quickOptsPopover" class="quick-opts-popover hidden" role="menu">
+    <label class="quick-opts-row">
+      <span class="quick-opts-row-label" data-i18n="quick.clearToBlack">Чорний при приховуванні</span>
+      <span class="switch-toggle switch-toggle-sm">
+        <input id="quickClearToBlackToggle" type="checkbox">
+        <span class="switch-slider"></span>
+      </span>
+    </label>
+    <label class="quick-opts-row">
+      <span class="quick-opts-row-label" data-i18n="app.showTranslation">Показувати переклад у дужках</span>
+      <span class="switch-toggle switch-toggle-sm">
+        <input id="quickShowTranslationToggle" type="checkbox">
+        <span class="switch-slider"></span>
+      </span>
+    </label>
+    <div class="quick-opts-sep"></div>
+    <div class="quick-opts-font-row">
+      <span class="quick-opts-row-label" data-i18n="quick.projectorFontSize">Текст на екрані</span>
+      <div class="quick-opts-stepper">
+        <button id="quickFontDecBtn" class="btn-verse-font quick-opts-step-btn" type="button" aria-label="−">
+          <svg class="ui-svg" viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" aria-hidden="true"><path d="M3.5 8h9"/></svg>
+        </button>
+        <strong id="quickFontSizeLabel" class="quick-opts-val">84 px</strong>
+        <button id="quickFontIncBtn" class="btn-verse-font quick-opts-step-btn" type="button" aria-label="+">
+          <svg class="ui-svg" viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" aria-hidden="true"><path d="M8 3.5v9M3.5 8h9"/></svg>
+        </button>
+      </div>
+    </div>
+  </div>
 
   <!-- INTERACTIVE ONBOARDING TOUR -->
   <div id="tourOverlay" class="tour-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="tourTitle">

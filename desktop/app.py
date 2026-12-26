@@ -520,6 +520,25 @@ def get_system_fonts() -> list[str]:
         re.IGNORECASE,
     )
     skip_exact = {"Symbol", "Webdings", "Wingdings", "Wingdings 2", "Wingdings 3", "Marlett", "Segoe MDL2 Assets", "Segoe Fluent Icons", "HoloLens MDL2 Assets", "MS Outlook", "Bookshelf Symbol 7", "MT Extra"}
+    already_in_dropdown = {"segoe ui", "verdana", "calibri", "georgia"}
+    preferred_order = [
+        "Arial",
+        "Tahoma",
+        "Trebuchet MS",
+        "Cambria",
+        "Palatino Linotype",
+        "Times New Roman",
+        "Open Sans",
+        "Roboto",
+        "PT Sans",
+        "Century Gothic",
+        "Candara",
+        "Corbel",
+        "Constantia",
+        "Garamond",
+        "Book Antiqua",
+        "Arial Narrow",
+    ]
 
     for hive, subkey in reg_paths:
         try:
@@ -538,13 +557,21 @@ def get_system_fonts() -> list[str]:
                         if nxt == clean:
                             break
                         clean = nxt
-                    if len(clean) < 2 or clean in skip_exact:
+                    if len(clean) < 2 or clean in skip_exact or clean.lower() in already_in_dropdown:
                         continue
                     families.add(clean)
         except OSError:
             continue
 
-    return sorted(families, key=str.lower)
+    installed_by_lower = {f.lower(): f for f in families}
+    curated: list[str] = []
+    for pref in preferred_order:
+        match = installed_by_lower.get(pref.lower())
+        if match and match not in curated:
+            curated.append(match)
+        if len(curated) >= 10:
+            break
+    return curated
 
 
 def _read_video_meta(bg_dir: Path) -> dict | None:

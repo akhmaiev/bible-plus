@@ -287,11 +287,18 @@
     fontFamilySelect: document.getElementById('fontFamilySelect'),
     systemFontsOptgroup: document.getElementById('systemFontsOptgroup'),
     showTranslationToggle: document.getElementById('showTranslationToggle'),
-    showDualTranslationToggle: document.getElementById('showDualTranslationToggle'),
     dualTrScaleGroup: document.getElementById('dualTrScaleGroup'),
     dualTrScaleSlider: document.getElementById('dualTrScaleSlider'),
     dualTrScaleLabel: document.getElementById('dualTrScaleLabel'),
     showDualDividerToggle: document.getElementById('showDualDividerToggle'),
+    quickOptsWrap: document.getElementById('quickOptsWrap'),
+    quickOptsBtn: document.getElementById('quickOptsBtn'),
+    quickOptsPopover: document.getElementById('quickOptsPopover'),
+    quickClearToBlackToggle: document.getElementById('quickClearToBlackToggle'),
+    quickShowTranslationToggle: document.getElementById('quickShowTranslationToggle'),
+    quickFontDecBtn: document.getElementById('quickFontDecBtn'),
+    quickFontIncBtn: document.getElementById('quickFontIncBtn'),
+    quickFontSizeLabel: document.getElementById('quickFontSizeLabel'),
     previewLightbox: document.getElementById('previewLightbox'),
     previewLightboxClose: document.getElementById('previewLightboxClose'),
     lightboxStage: document.getElementById('lightboxStage'),
@@ -329,8 +336,7 @@
     liveRefBar: document.getElementById('liveRefBar'),
     liveReference: document.getElementById('liveReference'),
     liveTranslation: document.getElementById('liveTranslation'),
-    liveBlackout: document.getElementById('liveBlackout'),
-    liveEmptyOverlay: document.getElementById('liveEmptyOverlay')
+    liveBlackout: document.getElementById('liveBlackout')
   };
 
   function showToast(msg, type) {
@@ -1391,7 +1397,6 @@
     var hasLive = !!(state.live && state.live.reference);
     var liveDual = !!(hasLive && state.live.secondary && state.live.secondary.text);
     var effectiveLiveBlack = !!state.live.isBlack || (!!state.theme.clearToBlack && (!!state.live.isCleared || !hasLive));
-    if (el.liveEmptyOverlay) el.liveEmptyOverlay.classList.toggle('hidden', hasLive || effectiveLiveBlack);
     el.liveContent.classList.toggle('is-empty', !hasLive);
     el.liveContent.classList.toggle('is-cleared', !!(state.live.isCleared || effectiveLiveBlack));
     el.liveBlackout.classList.toggle('active', effectiveLiveBlack);
@@ -3729,12 +3734,98 @@
     hideContextMenu();
   });
 
+  function closeQuickOptsMenu() {
+    if (el.quickOptsPopover) el.quickOptsPopover.classList.add('hidden');
+    if (el.quickOptsBtn) el.quickOptsBtn.setAttribute('aria-expanded', 'false');
+  }
+
+  function positionQuickOptsPopover() {
+    if (!el.quickOptsBtn || !el.quickOptsPopover) return;
+    var z = Number(state.uiZoom) || 1;
+    var vw = window.innerWidth / z;
+    var vh = window.innerHeight / z;
+    var rect = el.quickOptsBtn.getBoundingClientRect();
+    var mw = el.quickOptsPopover.offsetWidth || 268;
+    var mh = el.quickOptsPopover.offsetHeight || 132;
+    var pad = 8;
+    var left = Math.min(Math.max(pad, (rect.right / z) - mw), Math.max(pad, vw - mw - pad));
+    var top = (rect.bottom / z) + 6;
+    if (top + mh + pad > vh) {
+      top = (rect.top / z) - mh - 6;
+    }
+    top = Math.min(Math.max(pad, top), Math.max(pad, vh - mh - pad));
+    el.quickOptsPopover.style.left = Math.round(left) + 'px';
+    el.quickOptsPopover.style.top = Math.round(top) + 'px';
+  }
+
+  if (el.quickOptsBtn && el.quickOptsPopover) {
+    el.quickOptsBtn.addEventListener('click', function (evt) {
+      evt.stopPropagation();
+      var isOpen = !el.quickOptsPopover.classList.contains('hidden');
+      if (isOpen) {
+        closeQuickOptsMenu();
+      } else {
+        hideContextMenu();
+        closeModuleDropdown();
+        renderAppearanceControls();
+        el.quickOptsPopover.classList.remove('hidden');
+        positionQuickOptsPopover();
+        el.quickOptsBtn.setAttribute('aria-expanded', 'true');
+      }
+    });
+    el.quickOptsPopover.addEventListener('click', function (evt) {
+      evt.stopPropagation();
+    });
+  }
+
+  if (el.quickClearToBlackToggle) {
+    el.quickClearToBlackToggle.addEventListener('change', function () {
+      state.theme.clearToBlack = !!el.quickClearToBlackToggle.checked;
+      persistState();
+      renderAppearanceControls();
+      renderMonitors();
+      pushThemeToProjector();
+    });
+  }
+
+  if (el.quickShowTranslationToggle) {
+    el.quickShowTranslationToggle.addEventListener('change', function () {
+      state.theme.showTranslation = !!el.quickShowTranslationToggle.checked;
+      persistState();
+      renderAppearanceControls();
+      renderMonitors();
+      pushThemeToProjector();
+    });
+  }
+
+  function stepProjectorFontSize(delta) {
+    var cur = Number(state.theme.maxFontSize) || 84;
+    var next = Math.max(44, Math.min(120, cur + delta));
+    if (next === cur) return;
+    state.theme.maxFontSize = next;
+    persistState();
+    renderAppearanceControls();
+    renderMonitors();
+    pushThemeToProjector();
+  }
+
+  if (el.quickFontDecBtn) {
+    el.quickFontDecBtn.addEventListener('click', function () { stepProjectorFontSize(-4); });
+  }
+  if (el.quickFontIncBtn) {
+    el.quickFontIncBtn.addEventListener('click', function () { stepProjectorFontSize(4); });
+  }
+
   document.addEventListener('click', function (evt) {
     hideContextMenu();
     if (moduleDropdownOpen && el.modulePicker && !el.modulePicker.contains(evt.target)) {
       closeModuleDropdown();
     }
+    if (el.quickOptsPopover && !el.quickOptsPopover.contains(evt.target) && (!el.quickOptsBtn || !el.quickOptsBtn.contains(evt.target))) {
+      closeQuickOptsMenu();
+    }
   });
+  window.addEventListener('resize', closeQuickOptsMenu);
 
   // HISTORY & PINNED RENDERING
   function isSameSlide(a, b) {
@@ -4007,14 +4098,10 @@
     if (el.refSizeSlider) el.refSizeSlider.value = String(refSizePx);
     if (el.refSizeLabel) el.refSizeLabel.textContent = refSizePx + ' px';
 
-    if (el.showDualTranslationToggle) {
-      el.showDualTranslationToggle.checked = state.theme.showDualTranslation !== false;
-    }
-
     var dualTrPct = Math.round((Number(state.theme.dualTrScale) || 0.7) * 100);
     if (el.dualTrScaleSlider) el.dualTrScaleSlider.value = String(dualTrPct);
     if (el.dualTrScaleLabel) el.dualTrScaleLabel.textContent = dualTrPct + '%';
-    var dualScaleEnabled = (getDualRefMode() === 'inline-end') && (state.theme.showDualTranslation !== false);
+    var dualScaleEnabled = (getDualRefMode() === 'inline-end') && !!state.theme.showTranslation;
     if (el.dualTrScaleGroup) el.dualTrScaleGroup.classList.toggle('is-disabled', !dualScaleEnabled);
     if (el.dualTrScaleSlider) el.dualTrScaleSlider.disabled = !dualScaleEnabled;
 
@@ -4079,6 +4166,17 @@
       var mode = state.theme.clearToBlack ? 'black' : 'bg';
       b.classList.toggle('active', b.getAttribute('data-clear-mode') === mode);
     });
+    if (el.quickClearToBlackToggle) {
+      el.quickClearToBlackToggle.checked = !!state.theme.clearToBlack;
+    }
+    if (el.quickShowTranslationToggle) {
+      el.quickShowTranslationToggle.checked = !!state.theme.showTranslation;
+    }
+    if (el.quickFontSizeLabel) {
+      el.quickFontSizeLabel.textContent = maxFontPx + ' px';
+    }
+    if (el.quickFontDecBtn) el.quickFontDecBtn.disabled = maxFontPx <= 44;
+    if (el.quickFontIncBtn) el.quickFontIncBtn.disabled = maxFontPx >= 120;
 
     if (el.fontFamilySelect) {
       var curFont = String(state.theme.fontFamily || 'sans');
@@ -6423,16 +6521,6 @@
     });
   }
 
-  if (el.showDualTranslationToggle) {
-    el.showDualTranslationToggle.addEventListener('change', function () {
-      state.theme.showDualTranslation = !!el.showDualTranslationToggle.checked;
-      persistState();
-      renderAppearanceControls();
-      renderMonitors();
-      pushThemeToProjector();
-    });
-  }
-
   if (el.dualTrScaleSlider) {
     el.dualTrScaleSlider.addEventListener('input', function () {
       var val = parseInt(el.dualTrScaleSlider.value, 10) || 70;
@@ -6578,7 +6666,7 @@
     bg: ['presetId', 'bgColor', 'bgGradient', 'textColor', 'refColor', 'accentColor', 'dimOpacity', 'clearToBlack'],
     text: ['fontFamily', 'maxFontSize', 'fontWeight', 'textAlign', 'lineHeight', 'paddingPct'],
     ref: ['refAlign', 'refVPos', 'refSize', 'showTranslation'],
-    dual: ['dualLayout', 'secondaryStyle', 'dualRefMode', 'showDualTranslation', 'dualTrScale', 'showDualDivider', 'secondaryScale']
+    dual: ['dualLayout', 'secondaryStyle', 'dualRefMode', 'dualTrScale', 'showDualDivider', 'secondaryScale']
   };
 
   document.querySelectorAll('[data-reset-app-section]').forEach(function (btn) {
@@ -6615,6 +6703,7 @@
   el.showTranslationToggle.addEventListener('change', function () {
     state.theme.showTranslation = el.showTranslationToggle.checked;
     persistState();
+    renderAppearanceControls();
     renderMonitors();
     pushThemeToProjector();
   });
@@ -6755,6 +6844,11 @@
       if (!el.contextMenu.classList.contains('hidden')) {
         evt.preventDefault();
         hideContextMenu();
+        return;
+      }
+      if (el.quickOptsPopover && !el.quickOptsPopover.classList.contains('hidden')) {
+        evt.preventDefault();
+        closeQuickOptsMenu();
         return;
       }
       if (moduleDropdownOpen) {

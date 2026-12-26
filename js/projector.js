@@ -43,7 +43,6 @@
     refAlign: 'right',
     refVPos: 'bottom',
     showTranslation: false,
-    showDualTranslation: true,
     dualTrScale: 0.7,
     showDualDivider: true,
     secondaryScale: 1,

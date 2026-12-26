@@ -44,7 +44,6 @@
     refAlign: 'right',
     refVPos: 'bottom',
     showTranslation: false,
-    showDualTranslation: true,
     dualTrScale: 0.7,
     showDualDivider: true,
     secondaryScale: 1,
@@ -110,7 +109,7 @@
       out.dualRefMode = 'bottom-combined';
     }
     out.dualLayout = (src.dualLayout === 'columns') ? 'columns' : 'stack';
-    out.showDualTranslation = src.showDualTranslation !== false;
+    out.showTranslation = !!src.showTranslation;
     out.dualTrScale = Math.round(clampNum(src.dualTrScale, 0.5, 1.0, 0.7) * 100) / 100;
     out.showDualDivider = src.showDualDivider !== false;
     out.secondaryScale = 1;

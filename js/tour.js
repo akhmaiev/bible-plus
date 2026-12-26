@@ -112,7 +112,7 @@
         id: 'monitors',
         selector: '.monitors-grid',
         title: t('tour.s5Title'),
-        bodyHtml: t('tour.s5Body', { sendKey: kbd(sendKey) }),
+        bodyHtml: t('tour.s5Body', { sendKey: kbd(sendKey), dblClick: kbd('2×') }),
         placement: 'bottom'
       },
       {
